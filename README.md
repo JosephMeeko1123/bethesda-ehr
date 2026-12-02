@@ -38,9 +38,31 @@ Configuration is optional: every variable has a working default. To override, `c
 | GET | `/patients/{id}` | 404 if missing |
 | POST | `/patients` | 201 · 422 with per-field errors |
 | PUT | `/patients/{id}` | full replace · 404 · 422 |
-| DELETE | `/patients/{id}` | 204 · 404 |
+| DELETE | `/patients/{id}` | 204 · 404 (also deletes the patient's notes) |
+| GET | `/patients/{id}/notes` | newest first |
+| POST | `/patients/{id}/notes` | `{body, taken_at?}`; `taken_at` defaults to now, can't be in the future |
+| DELETE | `/patients/{id}/notes/{note_id}` | **archives** the note (kept for the record, hidden from the chart and search); 404 unless it's an active note of that patient |
+
+`GET /patients/{id}/notes?include_archived=true` also returns archived notes.
+
+**Search** (`q`): each word must match something shown in the patient's row (name, date of birth or last visit as displayed, age, status) or one of their notes. When a patient matches only through a note, the row includes `note_match` so the UI can show why. An exact date (`03/14/1951`) matches date of birth.
 
 Interactive docs: `/api/docs` (Swagger) and `/api/redoc` (read-only).
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `/` | Focus patient search |
+| `Esc` | Clear search · close the patient chart |
+| `O` | Overview tab (in a patient chart) |
+| `N` | Notes tab, ready to write |
+| `Ctrl/⌘ + Enter` | Save the note |
+| `?` | Open in-app help (also the ? icon in the header) |
+
+## Logging
+
+Each API request is logged with method, path, status and duration (also sent as a `Server-Timing` header). Neither the API nor nginx access logs record query strings or referrers (nginx error logging is limited to `crit`, since error lines include full URLs), because search terms can contain patient names or dates of birth.
 
 ## Running tests
 
@@ -68,8 +90,11 @@ api/
     db.py          engine + per-request session
     models.py      SQLAlchemy tables (Patient, Note)
     schemas.py     Pydantic request/response contracts
-    patients.py    /patients routes (search, filter, sort, paging, CRUD)
-  migrations/      Alembic: 0001 schema, 0002 seed (+ frozen seed_v1.py data)
+    patients.py    /patients routes (list, read, create, update, delete)
+    notes.py       /patients/{id}/notes routes
+    search.py      search across displayed fields and notes
+    middleware.py  request logging without query strings
+  migrations/      Alembic: 0001 schema, 0002 seed (+ seed_v1.py data), 0003 adds sex, 0004 note archiving
   tests/           pytest integration tests (real Postgres)
 web/
   src/
@@ -77,7 +102,7 @@ web/
     api.ts         typed API client and query hooks
     theme.ts       Bethesda brand palette
     status.ts      status labels and colors
-    components/    app shell, header search
+    components/    app shell, header search, chart notes panel
     pages/         Dashboard, Patients (list), PatientDetail (chart modal), NotFound
   nginx.conf       serves the build, proxies /api to the API
 docker-compose.yml

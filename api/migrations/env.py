@@ -1,3 +1,5 @@
+"""Alembic runtime: connects migrations to DATABASE_URL."""
+
 import os
 from logging.config import fileConfig
 

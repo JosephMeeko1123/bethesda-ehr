@@ -1,10 +1,11 @@
 """Seed data for migration 0002: deterministic and fictional (every name, address and note
-is invented). Frozen with that revision: never edit; add a new seed module and migration instead."""
+is invented). Frozen once released: add a new seed module and migration instead."""
 
 import random
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 PATIENT_COUNT = 120
+CLINIC_TZ = timezone(timedelta(hours=-8), "PST")  # notes fall in Oregon clinic hours
 
 FIRST_NAMES = """Ava Liam Olivia Noah Emma Elijah Charlotte James Amelia Benjamin Sophia Lucas Mia
 Henry Harper Theodore Evelyn Jack Abigail Levi Ella Owen Grace Samuel Nora Caleb Hazel Isaac Ruth
@@ -121,7 +122,7 @@ AUTHORED = [
 
 
 def _note_time(today: date, days_ago: int, rng: random.Random) -> datetime:
-    return datetime.combine(today - timedelta(days=days_ago), time(rng.randint(8, 16)), UTC)
+    return datetime.combine(today - timedelta(days=days_ago), time(rng.randint(8, 16)), CLINIC_TZ)
 
 
 def _fill(text: str, rng: random.Random) -> str:

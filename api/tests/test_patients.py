@@ -67,7 +67,8 @@ def test_search_matches_what_the_row_shows(client):
 
 
 def test_search_treats_wildcards_literally(client):
-    assert client.get("/patients", params={"q": "%"}).json()["total"] == 0
+    items = client.get("/patients", params={"q": "%", "page_size": 100}).json()["items"]
+    assert items and all("%" in p["note_match"]["body"] for p in items)
     assert client.get("/patients", params={"q": ","}).json()["total"] == 0
 
 
@@ -91,6 +92,11 @@ def test_unknown_sort_is_rejected(client):
     assert client.get("/patients", params={"sort": "password"}).status_code == 422
 
 
+def test_seed_patients_have_sex_backfilled(client):
+    margaret = client.get("/patients", params={"q": "Ellison, Margaret"}).json()["items"][0]
+    assert margaret["sex"] == "female"
+
+
 def test_create_normalizes_input(client):
     response = client.post("/patients", json=NEW_PATIENT)
     assert response.status_code == 201
@@ -99,6 +105,7 @@ def test_create_normalizes_input(client):
     assert body["state"] == "OR"
     assert body["allergies"] == ["Latex"]
     assert body["status"] == "active"
+    assert body["sex"] == "unknown"
     assert client.get(f"/patients/{body['id']}").json() == body
 
 

@@ -9,8 +9,8 @@ const bethesda: MantineColorsTuple = [
   '#1f75fe',
   '#0b66f2',
   '#0054d6',
-  '#004abf',
-  '#003fa8',
+  '#0b4cb4',
+  '#123265',
 ]
 
 const heart: MantineColorsTuple = [
@@ -31,5 +31,6 @@ export const theme = createTheme({
   primaryShade: 5,
   colors: { bethesda, heart },
   fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  headings: { fontFamily: 'Manrope, Inter, system-ui, sans-serif', fontWeight: '800' },
   defaultRadius: 'md',
 })

@@ -1,6 +1,18 @@
-import { AppShell, Burger, Group, NavLink, Stack, Text, ThemeIcon } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
-import { NavLink as RouterLink, Outlet, useLocation } from 'react-router'
+import {
+  ActionIcon,
+  AppShell,
+  Burger,
+  Group,
+  Image,
+  NavLink,
+  Stack,
+  Text,
+  Tooltip,
+} from '@mantine/core'
+import { useDisclosure, useWindowEvent } from '@mantine/hooks'
+import { IconHelpCircle } from '@tabler/icons-react'
+import { Link, NavLink as RouterLink, Outlet, useLocation } from 'react-router'
+import { HelpModal } from './HelpModal'
 import { SearchBox } from './SearchBox'
 
 const links = [
@@ -8,19 +20,14 @@ const links = [
   { to: '/patients', label: 'Patients' },
 ]
 
-function Heart() {
-  return (
-    <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden>
-      <path
-        d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"
-        fill="currentColor"
-      />
-    </svg>
-  )
-}
-
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure()
+  const [helpOpened, help] = useDisclosure()
+  useWindowEvent('keydown', (event) => {
+    const typing =
+      event.target instanceof HTMLElement && event.target.closest('input, textarea, select')
+    if (event.key === '?' && !typing) help.open()
+  })
   const { pathname } = useLocation()
 
   return (
@@ -30,20 +37,42 @@ export function Layout() {
       padding="lg"
     >
       <AppShell.Header>
-        <Group h="100%" px="md" gap="md" wrap="nowrap">
+        <Group h="100%" px="md" gap="lg" wrap="nowrap">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
-          <Group gap="xs" wrap="nowrap" w={{ sm: 196 }}>
-            <ThemeIcon color="heart" radius="xl" size="md">
-              <Heart />
-            </ThemeIcon>
-            <Text fw={700} size="lg" c="bethesda.9" visibleFrom="xs">
-              Bethesda{' '}
-              <Text span c="bethesda.5" inherit>
+          <Link
+            to="/"
+            aria-label="Bethesda EHR home"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              textDecoration: 'none',
+              flexShrink: 0,
+            }}
+          >
+            <Image src="/icon.svg" alt="" h={36} w={36} />
+            <Group gap={6} align="baseline" wrap="nowrap" visibleFrom="xs" w={{ sm: 158 }}>
+              <Text ff="heading" fw={800} fz={21} c="bethesda.9" lh={1}>
+                Bethesda
+              </Text>
+              <Text fw={700} fz={11} c="bethesda.5" lh={1} style={{ letterSpacing: 2 }}>
                 EHR
               </Text>
-            </Text>
-          </Group>
+            </Group>
+          </Link>
           <SearchBox />
+          <Tooltip label="Help and shortcuts (?)">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="lg"
+              ml="auto"
+              aria-label="Help"
+              onClick={help.open}
+            >
+              <IconHelpCircle size={22} />
+            </ActionIcon>
+          </Tooltip>
         </Group>
       </AppShell.Header>
 
@@ -68,6 +97,7 @@ export function Layout() {
             © 2026 Joseph Meeko · Bethesda EHR demo · All patient data is fictional
           </Text>
         </Stack>
+        <HelpModal opened={helpOpened} onClose={help.close} />
       </AppShell.Main>
     </AppShell>
   )

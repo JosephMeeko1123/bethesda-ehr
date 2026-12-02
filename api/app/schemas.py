@@ -1,7 +1,10 @@
-from datetime import date, datetime
+"""Pydantic request and response shapes. Validation rules for patient input live here."""
+
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     EmailStr,
@@ -11,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import BloodType, Status
+from app.models import BloodType, Sex, Status
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Address = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)]
@@ -30,6 +33,7 @@ class PatientIn(BaseModel):
     first_name: Name
     last_name: Name
     dob: date
+    sex: Sex = Sex.UNKNOWN
     email: EmailStr | None = None
     phone: Phone | None = None
     address_line: Address | None = None
@@ -76,6 +80,32 @@ class PatientIn(BaseModel):
         return list(dict.fromkeys(values))
 
 
+class NoteIn(BaseModel):
+    taken_at: AwareDatetime | None = Field(default=None, validate_default=True)
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+
+    @field_validator("taken_at")
+    @classmethod
+    def not_in_future(cls, value: datetime | None) -> datetime:
+        now = datetime.now(UTC)
+        if value is None:
+            return now
+        if value > now + timedelta(minutes=5):
+            raise ValueError("Note time can't be in the future")
+        return value
+
+
+class NoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    patient_id: int
+    taken_at: datetime
+    body: str
+    created_at: datetime
+    archived_at: datetime | None
+
+
 class PatientRow(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -83,8 +113,10 @@ class PatientRow(BaseModel):
     first_name: str
     last_name: str
     dob: date
+    sex: Sex
     last_visit: date | None
     status: Status
+    note_match: NoteOut | None = None
 
 
 class PatientOut(PatientIn):

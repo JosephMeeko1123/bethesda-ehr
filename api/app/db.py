@@ -1,3 +1,5 @@
+"""Database engine and the per-request session dependency."""
+
 import os
 from collections.abc import Iterator
 

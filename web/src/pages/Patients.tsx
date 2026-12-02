@@ -6,6 +6,7 @@ import {
   Card,
   Center,
   Group,
+  Highlight,
   Loader,
   Pagination,
   SegmentedControl,
@@ -15,6 +16,8 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core'
+import { IconActivity, IconCake, IconCalendarEvent, IconUser } from '@tabler/icons-react'
+import type { ReactNode } from 'react'
 import { Navigate, Outlet, useNavigate, useSearchParams } from 'react-router'
 import {
   PAGE_SIZE,
@@ -24,8 +27,8 @@ import {
   type Sort,
   type Status,
 } from '../api'
-import { ageFrom, formatDate, timeAgo } from '../format'
-import { STATUSES, statusMeta } from '../status'
+import { ageFrom, exactDate, excerpt, formatDate, formatInstantDate, timeAgo } from '../format'
+import { STATUSES, sexMeta, statusMeta } from '../labels'
 
 const MAX_PAGE = 10_000
 
@@ -73,12 +76,14 @@ const NEXT_ORDER: Record<Order | '', Order | ''> = { '': 'asc', asc: 'desc', des
 
 function SortHeader({
   label,
+  icon,
   field,
   query,
   onSort,
   desktopOnly,
 }: {
   label: string
+  icon: ReactNode
   field: Sort
   query: PatientQuery
   onSort: (sort: Sort | '', order: Order | '') => void
@@ -90,9 +95,17 @@ function SortHeader({
     <Table.Th
       aria-sort={order === 'asc' ? 'ascending' : order === 'desc' ? 'descending' : 'none'}
       visibleFrom={desktopOnly ? 'sm' : undefined}
+      style={
+        field === 'name'
+          ? undefined
+          : { whiteSpace: 'nowrap', width: '1%', minWidth: field === 'status' ? 112 : undefined }
+      }
     >
       <UnstyledButton onClick={() => onSort(next && field, next)} fw={600} fz="sm">
         <Group gap={6} wrap="nowrap" align="center">
+          <Text span c="dimmed" display="flex" aria-hidden>
+            {icon}
+          </Text>
           {label}
           <SortCarets order={order} />
         </Group>
@@ -118,6 +131,15 @@ export function Patients() {
     return <Navigate to={{ search: lastPage.toString() }} replace />
   }
   const onSort = (sort: Sort | '', order: Order | '') => update({ sort, order })
+  const dateQuery = exactDate(query.q)
+  const searchWords = dateQuery
+    ? [formatDate(dateQuery)]
+    : query.q.replace(/,/g, ' ').split(/\s+/).filter(Boolean)
+  const hl = (text: string) => (
+    <Highlight span inherit highlight={searchWords} color="yellow">
+      {text}
+    </Highlight>
+  )
 
   return (
     <Stack gap="md">
@@ -155,6 +177,7 @@ export function Patients() {
           onChange={(value) => update({ status: value === 'all' ? '' : value })}
           data={[{ value: 'all', label: 'All' }, ...STATUSES]}
           aria-label="Filter by status"
+          color={query.status ? statusMeta(query.status).color : 'dark'}
         />
       </Group>
 
@@ -176,10 +199,27 @@ export function Patients() {
           </Center>
         ) : data && data.total === 0 ? (
           <Stack align="center" gap="xs" p="xl">
-            <Text fw={600}>No patients match {query.q ? `"${query.q}"` : 'this filter'}</Text>
-            <Button variant="light" size="xs" onClick={() => update({ q: '', status: '' })}>
-              Clear search and filters
-            </Button>
+            <Text fw={600} ta="center">
+              No {query.status ? `${statusMeta(query.status).label.toLowerCase()} ` : ''}patients
+              {query.q ? ` match "${query.q}"` : ''}
+            </Text>
+            {query.status && query.q && (
+              <Text size="sm" c="dimmed" ta="center">
+                The {statusMeta(query.status).label} filter is on. Try every status.
+              </Text>
+            )}
+            <Group gap="xs" justify="center">
+              {query.status && (
+                <Button size="xs" onClick={() => update({ status: '' })}>
+                  Search all statuses
+                </Button>
+              )}
+              {query.q && (
+                <Button variant="light" size="xs" onClick={() => update({ q: '' })}>
+                  Clear search
+                </Button>
+              )}
+            </Group>
           </Stack>
         ) : (
           <Table.ScrollContainer minWidth={320}>
@@ -195,8 +235,15 @@ export function Patients() {
             >
               <Table.Thead bg="gray.0">
                 <Table.Tr>
-                  <SortHeader label="Patient" field="name" query={query} onSort={onSort} />
                   <SortHeader
+                    icon={<IconUser size={15} />}
+                    label="Patient"
+                    field="name"
+                    query={query}
+                    onSort={onSort}
+                  />
+                  <SortHeader
+                    icon={<IconCake size={15} />}
                     label="Date of birth"
                     field="dob"
                     query={query}
@@ -204,13 +251,20 @@ export function Patients() {
                     desktopOnly
                   />
                   <SortHeader
+                    icon={<IconCalendarEvent size={15} />}
                     label="Last visit"
                     field="last_visit"
                     query={query}
                     onSort={onSort}
                     desktopOnly
                   />
-                  <SortHeader label="Status" field="status" query={query} onSort={onSort} />
+                  <SortHeader
+                    icon={<IconActivity size={15} />}
+                    label="Status"
+                    field="status"
+                    query={query}
+                    onSort={onSort}
+                  />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -225,22 +279,34 @@ export function Patients() {
                   >
                     <Table.Td>
                       <Text fw={600} c="bethesda.9">
-                        {p.last_name}, {p.first_name}
+                        {hl(`${p.last_name}, ${p.first_name}`)}
                       </Text>
                       <Text size="xs" c="dimmed" hiddenFrom="sm">
-                        {formatDate(p.dob)} · {ageFrom(p.dob)} yrs
+                        {hl(
+                          `${formatDate(p.dob)} · ${ageFrom(p.dob)} yrs · ${sexMeta(p.sex).short}`,
+                        )}
                       </Text>
+                      {p.note_match && (
+                        <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
+                          <Text span fw={600} c="bethesda.7" inherit>
+                            Note · {formatInstantDate(p.note_match.taken_at)}:{' '}
+                          </Text>
+                          <Highlight span inherit highlight={searchWords} color="yellow">
+                            {excerpt(p.note_match.body, searchWords)}
+                          </Highlight>
+                        </Text>
+                      )}
                     </Table.Td>
-                    <Table.Td visibleFrom="sm">
-                      <Text size="sm">{formatDate(p.dob)}</Text>
+                    <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
+                      <Text size="sm">{hl(formatDate(p.dob))}</Text>
                       <Text size="xs" c="dimmed">
-                        {ageFrom(p.dob)} yrs
+                        {hl(`${ageFrom(p.dob)} yrs`)} · {sexMeta(p.sex).label}
                       </Text>
                     </Table.Td>
-                    <Table.Td visibleFrom="sm">
+                    <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
                       {p.last_visit ? (
                         <>
-                          <Text size="sm">{formatDate(p.last_visit)}</Text>
+                          <Text size="sm">{hl(formatDate(p.last_visit))}</Text>
                           <Text size="xs" c="dimmed">
                             {timeAgo(p.last_visit)}
                           </Text>
@@ -251,9 +317,9 @@ export function Patients() {
                         </Text>
                       )}
                     </Table.Td>
-                    <Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>
                       <Badge color={statusMeta(p.status).color} variant="light">
-                        {statusMeta(p.status).label}
+                        {hl(statusMeta(p.status).label)}
                       </Badge>
                     </Table.Td>
                   </Table.Tr>

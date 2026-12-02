@@ -1,14 +1,16 @@
-from datetime import date, datetime
+"""/patients routes: list (search, filter, sort, paging), read, create, update, delete."""
+
 from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import Integer, String, and_, cast, false, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Patient, Status
-from app.schemas import Page, PatientIn, PatientOut, PatientRow
+from app.schemas import NoteOut, Page, PatientIn, PatientOut, PatientRow
+from app.search import note_matches, search_filter
 
 MAX_PAGE = 10_000
 router = APIRouter(prefix="/patients", tags=["patients"])
@@ -33,44 +35,6 @@ SORT_COLUMNS = {
     Sort.LAST_VISIT: (Patient.last_visit,),
     Sort.STATUS: (Patient.status,),
 }
-
-
-DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d", "%m-%d-%Y")
-
-
-def parse_date(term: str) -> date | None:
-    for fmt in DATE_FORMATS:
-        try:
-            return datetime.strptime(term, fmt).date()
-        except ValueError:
-            pass
-    return None
-
-
-def contains(term: str) -> str:
-    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
-
-DISPLAY_DATE = "Mon FMDD, YYYY"  # matches how the UI shows dates, e.g. "Jul 4, 1964"
-SEARCHABLE = (
-    Patient.first_name,
-    Patient.last_name,
-    func.to_char(Patient.dob, DISPLAY_DATE),
-    func.to_char(Patient.last_visit, DISPLAY_DATE),
-    cast(func.date_part("year", func.age(Patient.dob)), Integer).cast(String),
-    cast(Patient.status, String),
-)
-
-
-def search_filter(term: str):
-    """An exact date of birth, or every word matching something shown in the patient's row."""
-    if dob := parse_date(term):
-        return Patient.dob == dob
-    words = term.replace(",", " ").split()
-    if not words:
-        return false()
-    return and_(*(or_(*(col.ilike(contains(w), escape="\\") for col in SEARCHABLE)) for w in words))
 
 
 def get_patient(patient_id: int, db: Session) -> Patient:
@@ -100,9 +64,18 @@ def list_patients(
     ordering = [getattr(col, direction)().nulls_last() for col in SORT_COLUMNS[sort]]
 
     total = db.scalar(select(func.count()).select_from(query.subquery()))
-    items = db.scalars(
+    patients = db.scalars(
         query.order_by(*ordering, Patient.id).offset((page - 1) * page_size).limit(page_size)
     ).all()
+    matches = note_matches(db, [p.id for p in patients], q) if q else {}
+    items = [
+        PatientRow.model_validate(p).model_copy(
+            update={
+                "note_match": NoteOut.model_validate(matches[p.id]) if p.id in matches else None
+            }
+        )
+        for p in patients
+    ]
     return Page(items=items, total=total, page=page, page_size=page_size)
 
 
