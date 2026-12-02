@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
 import { Dashboard } from './pages/Dashboard'
+import { NewPatient } from './pages/NewPatient'
 import { NotFound } from './pages/NotFound'
 import { PatientDetail } from './pages/PatientDetail'
 import { Patients } from './pages/Patients'
@@ -29,7 +30,10 @@ const router = createBrowserRouter([
       {
         path: '/patients',
         element: <Patients />,
-        children: [{ path: ':id', element: <PatientDetail /> }],
+        children: [
+          { path: 'new', element: <NewPatient /> },
+          { path: ':id', element: <PatientDetail /> },
+        ],
       },
       { path: '*', element: <NotFound /> },
     ],

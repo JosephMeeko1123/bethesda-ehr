@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-export type Status = 'active' | 'critical' | 'inactive'
+export type Status = 'active' | 'inactive' | 'deceased'
 export type Sex = 'female' | 'male' | 'other' | 'unknown'
 export type Sort = 'name' | 'dob' | 'last_visit' | 'status'
 export type Order = 'asc' | 'desc'
@@ -14,18 +14,12 @@ export interface Note {
   archived_at: string | null
 }
 
-export interface PatientRow {
-  id: number
+export interface PatientInput {
   first_name: string
   last_name: string
   dob: string
   sex: Sex
-  last_visit: string | null
   status: Status
-  note_match: Note | null
-}
-
-export interface Patient extends Omit<PatientRow, 'note_match'> {
   email: string | null
   phone: string | null
   address_line: string | null
@@ -35,8 +29,18 @@ export interface Patient extends Omit<PatientRow, 'note_match'> {
   blood_type: string | null
   allergies: string[]
   conditions: string[]
+  last_visit: string | null
+}
+
+export interface Patient extends PatientInput {
+  id: number
   created_at: string
   updated_at: string
+  archived_at: string | null
+}
+
+export interface PatientRow extends Patient {
+  note_match: Note | null
 }
 
 export interface Page<T> {
@@ -52,6 +56,7 @@ export interface PatientQuery {
   sort: Sort | ''
   order: Order | ''
   page: number
+  archived: boolean
 }
 
 export const PAGE_SIZE = 20
@@ -128,10 +133,43 @@ export function useArchiveNote(patientId: number) {
   )
 }
 
+/** Map a 422 to form fields. A nested error (e.g. allergies item 0) goes on its owning field. */
 export function fieldErrors(error: unknown): Record<string, string> {
   if (!(error instanceof ApiError) || error.status !== 422) return {}
   const detail = (error.body as { detail?: { loc: (string | number)[]; msg: string }[] })?.detail
-  return Object.fromEntries(
-    (detail ?? []).map((d) => [String(d.loc.at(-1)), d.msg.replace(/^Value error, /, '')]),
+  const errors: Record<string, string> = {}
+  for (const { loc, msg } of detail ?? []) {
+    const [, field = 'form', item] = loc
+    const message = msg.replace(/^Value error, /, '')
+    errors[String(field)] ??= typeof item === 'number' ? `Item ${item + 1}: ${message}` : message
+  }
+  return errors
+}
+
+function usePatientMutation<T>(mutationFn: (input: T) => Promise<Patient | void>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      client.invalidateQueries({
+        predicate: (q) => ['patients', 'patient'].includes(q.queryKey[0] as string),
+      }),
+  })
+}
+
+export function useSavePatient(id?: number) {
+  return usePatientMutation((input: PatientInput) =>
+    request<Patient>(id ? `/patients/${id}` : '/patients', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(input),
+    }),
   )
+}
+
+export function useArchivePatient(id: number) {
+  return usePatientMutation(() => request<void>(`/patients/${id}`, { method: 'DELETE' }))
+}
+
+export function useRestorePatient(id: number) {
+  return usePatientMutation(() => request<Patient>(`/patients/${id}/restore`, { method: 'POST' }))
 }

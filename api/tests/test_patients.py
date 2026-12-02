@@ -59,10 +59,10 @@ def test_search_matches_what_the_row_shows(client):
     age = today.year - 1951 - ((today.month, today.day) < (3, 14))
     assert "Ellison" in last_names("mar 14 1951")  # displayed as "Mar 14, 1951"
     assert "Ellison" in last_names(f"ellison {age}")
-    assert "Ellison" in last_names("ellison critical")
-    statuses = client.get("/patients", params={"q": "critical", "page_size": 100}).json()["items"]
+    assert "Ellison" in last_names("ellison active")
+    statuses = client.get("/patients", params={"q": "inactive", "page_size": 100}).json()["items"]
     assert statuses and all(
-        p["status"] == "critical" or "ritical" in p["last_name"] for p in statuses
+        p["status"] == "inactive" or "nactive" in p["last_name"] for p in statuses
     )
 
 
@@ -73,9 +73,9 @@ def test_search_treats_wildcards_literally(client):
 
 
 def test_status_filter(client):
-    body = client.get("/patients", params={"status": "critical", "page_size": 100}).json()
+    body = client.get("/patients", params={"status": "inactive", "page_size": 100}).json()
     assert body["total"] > 0
-    assert {p["status"] for p in body["items"]} == {"critical"}
+    assert {p["status"] for p in body["items"]} == {"inactive"}
 
 
 def test_sort_by_last_visit_desc_puts_never_seen_last(client):
@@ -133,17 +133,51 @@ def test_field_limits_return_422_not_500(client):
 def test_update_replaces_patient(client):
     created = client.post("/patients", json=NEW_PATIENT).json()
     updated = client.put(
-        f"/patients/{created['id']}", json={**NEW_PATIENT, "status": "critical", "email": ""}
+        f"/patients/{created['id']}", json={**NEW_PATIENT, "status": "deceased", "email": ""}
     )
     assert updated.status_code == 200
-    assert updated.json()["status"] == "critical"
+    assert updated.json()["status"] == "deceased"
     assert updated.json()["email"] is None
 
 
-def test_delete_patient(client):
-    created = client.post("/patients", json=NEW_PATIENT).json()
-    assert client.delete(f"/patients/{created['id']}").status_code == 204
-    assert client.get(f"/patients/{created['id']}").status_code == 404
+def test_delete_archives_and_restore_brings_back(client):
+    pid = client.post("/patients", json=NEW_PATIENT).json()["id"]
+
+    def listed(**params):
+        items = client.get("/patients", params={"q": "hopper", **params}).json()["items"]
+        return [x["id"] for x in items]
+
+    assert client.delete(f"/patients/{pid}").status_code == 204
+    assert client.get(f"/patients/{pid}").json()["archived_at"]
+    assert pid not in listed() and pid in listed(archived=True)
+    assert client.delete(f"/patients/{pid}").status_code == 404
+    restored = client.post(f"/patients/{pid}/restore")
+    assert restored.status_code == 200 and restored.json()["archived_at"] is None
+    assert pid in listed()
+
+
+def test_last_visit_is_validated(client):
+    future = {**NEW_PATIENT, "last_visit": "2999-01-01"}
+    before_birth = {**NEW_PATIENT, "last_visit": "1950-01-01"}
+    for body in (future, before_birth):
+        errors = client.post("/patients", json=body).json()["detail"]
+        assert [e["loc"][-1] for e in errors] == ["last_visit"]
+
+
+def test_search_covers_contact_and_clinical_fields(client):
+    def last_names(term):
+        items = client.get("/patients", params={"q": term, "page_size": 100}).json()["items"]
+        return {p["last_name"] for p in items}
+
+    assert "Ellison" in last_names("margaret.ellison@example")
+    assert "Ellison" in last_names("ellison lebanon")
+    assert "Ellison" in last_names("ellison kidney")
+    assert "Ellison" in last_names("ellison penicillin")
+    assert "Ellison" in last_names("ellison A-")
+    phone = client.get("/patients", params={"q": "ellison"}).json()["items"][0]["phone"]
+    assert "Ellison" in last_names("".join(c for c in phone if c.isdigit()))
+    males = client.get("/patients", params={"q": "male", "page_size": 100}).json()["items"]
+    assert males and {p["sex"] for p in males} == {"male"}
 
 
 def test_missing_patient_returns_404(client):

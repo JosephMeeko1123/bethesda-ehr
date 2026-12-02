@@ -55,7 +55,7 @@ export function Layout() {
               <Text ff="heading" fw={800} fz={21} c="bethesda.9" lh={1}>
                 Bethesda
               </Text>
-              <Text fw={700} fz={11} c="bethesda.5" lh={1} style={{ letterSpacing: 2 }}>
+              <Text fw={600} fz={11} c="gray.6" lh={1} style={{ letterSpacing: 2 }}>
                 EHR
               </Text>
             </Group>

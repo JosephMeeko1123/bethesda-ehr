@@ -1,6 +1,8 @@
 import {
   Alert,
-  Avatar,
+  Button,
+  FocusTrap,
+  ThemeIcon,
   Badge,
   Center,
   Group,
@@ -14,12 +16,29 @@ import {
   Title,
 } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
-import { IconAlertTriangle, IconId, IconNotes, IconStethoscope } from '@tabler/icons-react'
+import {
+  IconAlertTriangle,
+  IconArchive,
+  IconId,
+  IconNotes,
+  IconPencil,
+  IconRotate,
+  IconStethoscope,
+  IconUser,
+} from '@tabler/icons-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ApiError, useNotes, usePatient, type Patient } from '../api'
+import {
+  ApiError,
+  useArchivePatient,
+  useNotes,
+  usePatient,
+  useRestorePatient,
+  type Patient,
+} from '../api'
+import { PatientForm } from '../components/PatientForm'
 import { NotesPanel } from '../components/NotesPanel'
-import { ageFrom, formatDate } from '../format'
+import { ageFrom, formatDate, formatInstantDate } from '../format'
 import { sexMeta, statusMeta } from '../labels'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -35,22 +54,31 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function ChartTitle({ patient }: { patient: Patient }) {
   return (
-    <Group gap="sm" wrap="nowrap">
-      <Avatar size={44} radius="xl" color="bethesda" variant="light" aria-hidden>
-        {patient.first_name[0]}
-        {patient.last_name[0]}
-      </Avatar>
+    <Group gap="sm" wrap="nowrap" align="flex-start">
+      <ThemeIcon size={44} radius="xl" variant="light" aria-hidden visibleFrom="sm">
+        <IconUser size={24} />
+      </ThemeIcon>
       <div>
-        <Group gap="xs">
-          <Title order={3} c="bethesda.9">
+        <Group gap="xs" wrap="nowrap" align="center">
+          <Title order={3} c="bethesda.9" lh={1.2}>
             {patient.first_name} {patient.last_name}
           </Title>
-          <Badge color={statusMeta(patient.status).color} variant="filled" size="sm">
+          <Badge
+            color={statusMeta(patient.status).color}
+            variant="filled"
+            size="sm"
+            style={{ flexShrink: 0 }}
+          >
             {statusMeta(patient.status).label}
           </Badge>
+          {patient.archived_at && (
+            <Badge color="gray.7" variant="outline" size="sm" style={{ flexShrink: 0 }}>
+              Archived
+            </Badge>
+          )}
         </Group>
         <Text size="sm" c="dimmed">
-          {formatDate(patient.dob)} · {ageFrom(patient.dob)} yrs · {sexMeta(patient.sex).label}
+          {sexMeta(patient.sex).label} · {formatDate(patient.dob)} · {ageFrom(patient.dob)} yrs
         </Text>
       </div>
     </Group>
@@ -171,9 +199,75 @@ function ChartTabs({ patient }: { patient: Patient }) {
         <Overview patient={patient} />
       </Tabs.Panel>
       <Tabs.Panel value="notes" pt="lg">
-        <NotesPanel patientId={patient.id} inputRef={noteInput} />
+        <NotesPanel
+          patientId={patient.id}
+          inputRef={noteInput}
+          readOnly={Boolean(patient.archived_at) || patient.status === 'deceased'}
+        />
       </Tabs.Panel>
     </Tabs>
+  )
+}
+
+/** Archive/restore sit in the footer, away from Edit and Close, so they're hard to hit by accident. */
+function ChartFooter({ patient }: { patient: Patient }) {
+  const [confirming, setConfirming] = useState(false)
+  const archive = useArchivePatient(patient.id)
+  const restore = useRestorePatient(patient.id)
+  const failed = archive.isError || restore.isError
+
+  return (
+    <Group
+      justify="space-between"
+      gap="xs"
+      pt="sm"
+      mt="md"
+      style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}
+    >
+      <Text size="xs" c={failed ? 'heart.8' : 'dimmed'}>
+        {failed
+          ? 'That didn’t go through. Check the connection and try again.'
+          : patient.archived_at
+            ? `Archived ${formatInstantDate(patient.archived_at)}. Hidden from the list; chart and notes are kept.`
+            : confirming
+              ? `Archive ${patient.first_name}? Hidden from the list; can be restored.`
+              : ''}
+      </Text>
+      {patient.archived_at ? (
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<IconRotate size={14} />}
+          loading={restore.isPending}
+          onClick={() => restore.mutate()}
+        >
+          {restore.isError ? 'Retry' : 'Restore'}
+        </Button>
+      ) : confirming ? (
+        <Group gap={4}>
+          <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
+            Keep
+          </Button>
+          <Button
+            size="xs"
+            color="dark"
+            loading={archive.isPending}
+            onClick={() => archive.mutate()}
+          >
+            {archive.isError ? 'Retry' : 'Archive'}
+          </Button>
+        </Group>
+      ) : (
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<IconArchive size={14} />}
+          onClick={() => setConfirming(true)}
+        >
+          Archive
+        </Button>
+      )}
+    </Group>
   )
 }
 
@@ -183,6 +277,7 @@ export function PatientDetail() {
   const navigate = useNavigate()
   const { state } = useLocation()
   const mobile = useMediaQuery('(max-width: 48em)')
+  const [editing, setEditing] = useState(false)
   const { data, isPending, error } = usePatient(Number(id))
   const close = () =>
     state?.fromList
@@ -196,9 +291,31 @@ export function PatientDetail() {
       size="xl"
       fullScreen={mobile}
       radius="md"
-      title={data ? <ChartTitle patient={data} /> : 'Patient chart'}
+      title={
+        data ? (
+          <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
+            <ChartTitle patient={data} />
+            {!editing && !data.archived_at && (
+              <Button
+                size="xs"
+                variant="default"
+                mr="md"
+                leftSection={<IconPencil size={14} />}
+                onClick={() => setEditing(true)}
+              >
+                Edit
+              </Button>
+            )}
+          </Group>
+        ) : (
+          'Patient chart'
+        )
+      }
+      styles={{ header: { alignItems: 'flex-start' }, title: { flex: 1 } }}
       closeButtonProps={{ 'aria-label': 'Close patient chart', title: 'Close (Esc)' }}
+      closeOnEscape={!editing}
     >
+      <FocusTrap.InitialFocus />
       {isPending ? (
         <Center p="xl">
           <Loader />
@@ -206,13 +323,20 @@ export function PatientDetail() {
       ) : error ? (
         <Alert color={error instanceof ApiError && error.status === 404 ? 'gray' : 'heart'}>
           {error instanceof ApiError && error.status === 404
-            ? 'This patient doesn’t exist or was removed.'
+            ? 'This patient doesn’t exist.'
             : 'Couldn’t load this patient. Try again in a moment.'}
         </Alert>
+      ) : editing ? (
+        <PatientForm
+          patient={data}
+          onSaved={() => setEditing(false)}
+          onCancel={() => setEditing(false)}
+        />
       ) : (
         <Stack gap="sm">
           <ClinicalStrip patient={data} />
           <ChartTabs patient={data} />
+          <ChartFooter patient={data} />
         </Stack>
       )}
     </Modal>

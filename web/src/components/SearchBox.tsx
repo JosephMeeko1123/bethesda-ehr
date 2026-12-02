@@ -1,4 +1,4 @@
-import { Loader, TextInput } from '@mantine/core'
+import { CloseButton, Loader, TextInput, Tooltip } from '@mantine/core'
 import { useDebouncedCallback, useHotkeys, useMediaQuery } from '@mantine/hooks'
 import { useIsFetching } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
@@ -57,18 +57,35 @@ export function SearchBox() {
   useHotkeys([['/', () => input.current?.focus()]])
 
   return (
-    <TextInput
-      ref={input}
-      value={value}
-      onChange={(e) => change(e.currentTarget.value)}
-      onKeyDown={(e) => e.key === 'Escape' && (change(''), input.current?.blur())}
-      placeholder={compact ? 'Search patients' : 'Search by name, date, age or status'}
-      aria-label="Search patients"
-      leftSection={<SearchIcon />}
-      rightSection={(typing || (fetching && onList)) && <Loader size={14} aria-label="Searching" />}
-      radius="xl"
-      w="100%"
-      maw={440}
-    />
+    <Tooltip label="Search patients (press /)" openDelay={600} position="bottom-start">
+      <TextInput
+        ref={input}
+        value={value}
+        onChange={(e) => change(e.currentTarget.value)}
+        onKeyDown={(e) => e.key === 'Escape' && (change(''), input.current?.blur())}
+        placeholder={
+          compact ? 'Search patients' : 'Search patients by anything: name, date, phone, note…'
+        }
+        aria-label="Search patients"
+        leftSection={<SearchIcon />}
+        rightSection={
+          typing || (fetching && onList) ? (
+            <Loader size={14} aria-label="Searching" />
+          ) : value ? (
+            <CloseButton
+              size="sm"
+              aria-label="Clear search"
+              onClick={() => {
+                change('')
+                input.current?.focus()
+              }}
+            />
+          ) : null
+        }
+        radius="xl"
+        w="100%"
+        maw={440}
+      />
+    </Tooltip>
   )
 }

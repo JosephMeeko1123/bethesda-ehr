@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -14,29 +15,38 @@ import {
   Table,
   Text,
   Title,
+  Tooltip,
   UnstyledButton,
 } from '@mantine/core'
-import { IconActivity, IconCake, IconCalendarEvent, IconUser } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
-import { Navigate, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { IconPlus } from '@tabler/icons-react'
+import { Link, Navigate, Outlet, useNavigate, useSearchParams } from 'react-router'
 import {
   PAGE_SIZE,
   usePatients,
   type Order,
   type PatientQuery,
+  type PatientRow,
   type Sort,
   type Status,
 } from '../api'
-import { ageFrom, exactDate, excerpt, formatDate, formatInstantDate, timeAgo } from '../format'
+import { ageFrom, excerpt, formatDate, formatInstantDate, timeAgo } from '../format'
 import { STATUSES, sexMeta, statusMeta } from '../labels'
+import { hiddenMatch, searchTerms } from '../matching'
 
 const MAX_PAGE = 10_000
+const NEXT_ORDER: Record<Order | '', Order | ''> = { '': 'asc', asc: 'desc', desc: '' }
+const FILTERS = [
+  { value: 'all', label: 'All', color: 'bethesda' },
+  ...STATUSES,
+  { value: 'archived', label: 'Archived', color: 'gray.7' },
+]
 
 function parsePage(raw: string | null): number {
   const page = Number(raw)
   return Number.isInteger(page) && page >= 1 && page <= MAX_PAGE ? page : 1
 }
 
+/** All list state lives in the URL: shareable, survives reload, and Back works. */
 function useListParams() {
   const [params, setParams] = useSearchParams()
   const query: PatientQuery = {
@@ -45,8 +55,9 @@ function useListParams() {
     sort: (params.get('sort') ?? '') as Sort | '',
     order: (params.get('order') ?? '') as Order | '',
     page: parsePage(params.get('page')),
+    archived: params.get('archived') === 'true',
   }
-  const update = (changes: Partial<Record<keyof PatientQuery, string | number>>) =>
+  const update = (changes: Partial<Record<keyof PatientQuery, string | number | boolean>>) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -72,18 +83,14 @@ function SortCarets({ order }: { order: Order | '' }) {
   )
 }
 
-const NEXT_ORDER: Record<Order | '', Order | ''> = { '': 'asc', asc: 'desc', desc: '' }
-
 function SortHeader({
   label,
-  icon,
   field,
   query,
   onSort,
   desktopOnly,
 }: {
   label: string
-  icon: ReactNode
   field: Sort
   query: PatientQuery
   onSort: (sort: Sort | '', order: Order | '') => void
@@ -98,14 +105,11 @@ function SortHeader({
       style={
         field === 'name'
           ? undefined
-          : { whiteSpace: 'nowrap', width: '1%', minWidth: field === 'status' ? 112 : undefined }
+          : { whiteSpace: 'nowrap', width: '1%', minWidth: field === 'status' ? 128 : undefined }
       }
     >
       <UnstyledButton onClick={() => onSort(next && field, next)} fw={600} fz="sm">
-        <Group gap={6} wrap="nowrap" align="center">
-          <Text span c="dimmed" display="flex" aria-hidden>
-            {icon}
-          </Text>
+        <Group gap={6} wrap="nowrap">
           {label}
           <SortCarets order={order} />
         </Group>
@@ -114,70 +118,212 @@ function SortHeader({
   )
 }
 
+function ResultsLine({
+  data,
+  query,
+  updating,
+}: {
+  data?: { total: number; page: number; items: unknown[] }
+  query: PatientQuery
+  updating: boolean
+}) {
+  if (updating) return <>Updating results…</>
+  if (!data) return <>Loading patients…</>
+  if (!data.total) return <>No patients found</>
+  const first = (data.page - 1) * PAGE_SIZE + 1
+  const last = first + data.items.length - 1
+  const what = query.archived
+    ? 'archived patients'
+    : query.q || query.status
+      ? 'matching patients'
+      : 'patients'
+  return (
+    <>
+      Showing{' '}
+      <Text span fw={700} c="bethesda.9">
+        {first}–{last}
+      </Text>{' '}
+      of{' '}
+      <Text span fw={700} c="bethesda.9">
+        {data.total}
+      </Text>{' '}
+      {what}
+    </>
+  )
+}
+
+function EmptyState({
+  query,
+  update,
+}: {
+  query: PatientQuery
+  update: ReturnType<typeof useListParams>['update']
+}) {
+  const scope = query.archived
+    ? 'archived '
+    : query.status
+      ? `${statusMeta(query.status).label.toLowerCase()} `
+      : ''
+  return (
+    <Stack align="center" gap="xs" p="xl">
+      <Text fw={600} ta="center">
+        No {scope}patients{query.q ? ` match "${query.q}"` : ''}
+      </Text>
+      {(query.status || query.archived) && query.q && (
+        <Text size="sm" c="dimmed" ta="center">
+          The {query.archived ? 'Archived' : statusMeta(query.status as Status).label} filter is on.
+        </Text>
+      )}
+      <Group gap="xs" justify="center">
+        {(query.status || query.archived) && (
+          <Button size="xs" onClick={() => update({ status: '', archived: false })}>
+            Search all patients
+          </Button>
+        )}
+        {query.q && (
+          <Button variant="light" size="xs" onClick={() => update({ q: '' })}>
+            Clear search
+          </Button>
+        )}
+      </Group>
+    </Stack>
+  )
+}
+
+function Row({ p, words, onOpen }: { p: PatientRow; words: string[]; onOpen: () => void }) {
+  const hl = (text: string) => (
+    <Highlight span inherit highlight={words} color="yellow">
+      {text}
+    </Highlight>
+  )
+  const field = p.note_match ? null : hiddenMatch(p, words)
+  return (
+    <Table.Tr
+      onClick={onOpen}
+      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      tabIndex={0}
+      aria-label={`Open chart for ${p.first_name} ${p.last_name}`}
+      style={{ cursor: 'pointer' }}
+    >
+      <Table.Td>
+        <Text fw={600} c="bethesda.9">
+          {hl(`${p.last_name}, ${p.first_name}`)}
+        </Text>
+        <Text size="xs" c="dimmed">
+          {hl(sexMeta(p.sex).label)}
+          <Text span hiddenFrom="sm" inherit>
+            {' · '}
+            {hl(`${formatDate(p.dob)} · ${ageFrom(p.dob)} yrs`)}
+          </Text>
+        </Text>
+        {p.note_match && (
+          <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
+            <Text span fw={600} c="bethesda.7" inherit>
+              Note · {formatInstantDate(p.note_match.taken_at)}:{' '}
+            </Text>
+            {hl(excerpt(p.note_match.body, words))}
+          </Text>
+        )}
+        {field && (
+          <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
+            <Text span fw={600} c="bethesda.7" inherit>
+              {field.label}:{' '}
+            </Text>
+            <Highlight span inherit highlight={field.highlight} color="yellow">
+              {field.value}
+            </Highlight>
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
+        <Text size="sm">{hl(formatDate(p.dob))}</Text>
+        <Text size="xs" c="dimmed">
+          {hl(`${ageFrom(p.dob)} yrs`)}
+        </Text>
+      </Table.Td>
+      <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
+        {p.last_visit ? (
+          <>
+            <Text size="sm">{hl(formatDate(p.last_visit))}</Text>
+            <Text size="xs" c="dimmed">
+              {timeAgo(p.last_visit)}
+            </Text>
+          </>
+        ) : (
+          <Text size="sm" c="dimmed">
+            No visits yet
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td style={{ whiteSpace: 'nowrap' }}>
+        {p.archived_at ? (
+          <Badge color="gray.7" variant="outline">
+            Archived
+          </Badge>
+        ) : (
+          <Badge color={statusMeta(p.status).color} variant="light">
+            {hl(statusMeta(p.status).label)}
+          </Badge>
+        )}
+      </Table.Td>
+    </Table.Tr>
+  )
+}
+
 export function Patients() {
   const navigate = useNavigate()
   const { query, params, update } = useListParams()
   const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = usePatients(query)
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
-  const first = data && data.total ? (data.page - 1) * PAGE_SIZE + 1 : 0
-  const last = data ? first + data.items.length - (data.items.length ? 1 : 0) : 0
-  const openPatient = (id: number) =>
-    navigate({ pathname: String(id), search: params.toString() }, { state: { fromList: true } })
-  const outOfRange = data && !isPlaceholderData && data.total > 0 && query.page > pages
+  const filter = query.archived ? 'archived' : query.status || 'all'
 
-  if (outOfRange) {
+  if (data && !isPlaceholderData && data.total > 0 && query.page > pages) {
     const lastPage = new URLSearchParams(params)
     lastPage.set('page', String(pages))
     return <Navigate to={{ search: lastPage.toString() }} replace />
   }
+
+  const words = searchTerms(query.q)
+  const openPatient = (id: number) =>
+    navigate({ pathname: String(id), search: params.toString() }, { state: { fromList: true } })
   const onSort = (sort: Sort | '', order: Order | '') => update({ sort, order })
-  const dateQuery = exactDate(query.q)
-  const searchWords = dateQuery
-    ? [formatDate(dateQuery)]
-    : query.q.replace(/,/g, ' ').split(/\s+/).filter(Boolean)
-  const hl = (text: string) => (
-    <Highlight span inherit highlight={searchWords} color="yellow">
-      {text}
-    </Highlight>
-  )
 
   return (
     <Stack gap="md">
       <Group justify="space-between" align="flex-end" gap="sm">
         <div>
-          <Title order={2}>Patients</Title>
+          <Group gap="sm" align="center">
+            <Title order={2}>Patients</Title>
+            <Tooltip label="Add patient">
+              <ActionIcon
+                component={Link}
+                to={{ pathname: 'new', search: params.toString() }}
+                size="lg"
+                aria-label="Add patient"
+              >
+                <IconPlus size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
           <Text c="dimmed" size="sm" aria-live="polite">
-            {isPlaceholderData ? (
-              'Updating results…'
-            ) : isError && !data ? (
+            {isError && !data ? (
               'Patients unavailable'
-            ) : data ? (
-              data.total ? (
-                <>
-                  Showing{' '}
-                  <Text span fw={700} c="bethesda.9">
-                    {first}–{last}
-                  </Text>{' '}
-                  of{' '}
-                  <Text span fw={700} c="bethesda.9">
-                    {data.total}
-                  </Text>{' '}
-                  {query.q || query.status ? 'matching patients' : 'patients'}
-                </>
-              ) : (
-                'No patients found'
-              )
             ) : (
-              'Loading patients…'
+              <ResultsLine data={data} query={query} updating={isPlaceholderData} />
             )}
           </Text>
         </div>
         <SegmentedControl
-          value={query.status || 'all'}
-          onChange={(value) => update({ status: value === 'all' ? '' : value })}
-          data={[{ value: 'all', label: 'All' }, ...STATUSES]}
-          aria-label="Filter by status"
-          color={query.status ? statusMeta(query.status).color : 'dark'}
+          value={filter}
+          onChange={(value) =>
+            update({
+              status: STATUSES.some((s) => s.value === value) ? value : '',
+              archived: value === 'archived',
+            })
+          }
+          data={FILTERS.map(({ value, label }) => ({ value, label }))}
+          color={FILTERS.find((f) => f.value === filter)?.color}
+          aria-label="Filter patients"
         />
       </Group>
 
@@ -192,35 +338,13 @@ export function Patients() {
         </Alert>
       )}
 
-      <Card withBorder padding={0} radius="md" pos="relative">
+      <Card withBorder padding={0} radius="md">
         {isPending ? (
           <Center p="xl">
             <Loader />
           </Center>
         ) : data && data.total === 0 ? (
-          <Stack align="center" gap="xs" p="xl">
-            <Text fw={600} ta="center">
-              No {query.status ? `${statusMeta(query.status).label.toLowerCase()} ` : ''}patients
-              {query.q ? ` match "${query.q}"` : ''}
-            </Text>
-            {query.status && query.q && (
-              <Text size="sm" c="dimmed" ta="center">
-                The {statusMeta(query.status).label} filter is on. Try every status.
-              </Text>
-            )}
-            <Group gap="xs" justify="center">
-              {query.status && (
-                <Button size="xs" onClick={() => update({ status: '' })}>
-                  Search all statuses
-                </Button>
-              )}
-              {query.q && (
-                <Button variant="light" size="xs" onClick={() => update({ q: '' })}>
-                  Clear search
-                </Button>
-              )}
-            </Group>
-          </Stack>
+          <EmptyState query={query} update={update} />
         ) : (
           <Table.ScrollContainer minWidth={320}>
             <Table
@@ -235,15 +359,8 @@ export function Patients() {
             >
               <Table.Thead bg="gray.0">
                 <Table.Tr>
+                  <SortHeader label="Patient" field="name" query={query} onSort={onSort} />
                   <SortHeader
-                    icon={<IconUser size={15} />}
-                    label="Patient"
-                    field="name"
-                    query={query}
-                    onSort={onSort}
-                  />
-                  <SortHeader
-                    icon={<IconCake size={15} />}
                     label="Date of birth"
                     field="dob"
                     query={query}
@@ -251,78 +368,18 @@ export function Patients() {
                     desktopOnly
                   />
                   <SortHeader
-                    icon={<IconCalendarEvent size={15} />}
                     label="Last visit"
                     field="last_visit"
                     query={query}
                     onSort={onSort}
                     desktopOnly
                   />
-                  <SortHeader
-                    icon={<IconActivity size={15} />}
-                    label="Status"
-                    field="status"
-                    query={query}
-                    onSort={onSort}
-                  />
+                  <SortHeader label="Status" field="status" query={query} onSort={onSort} />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {data?.items.map((p) => (
-                  <Table.Tr
-                    key={p.id}
-                    onClick={() => openPatient(p.id)}
-                    onKeyDown={(e) => e.key === 'Enter' && openPatient(p.id)}
-                    tabIndex={0}
-                    aria-label={`Open chart for ${p.first_name} ${p.last_name}`}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <Table.Td>
-                      <Text fw={600} c="bethesda.9">
-                        {hl(`${p.last_name}, ${p.first_name}`)}
-                      </Text>
-                      <Text size="xs" c="dimmed" hiddenFrom="sm">
-                        {hl(
-                          `${formatDate(p.dob)} · ${ageFrom(p.dob)} yrs · ${sexMeta(p.sex).short}`,
-                        )}
-                      </Text>
-                      {p.note_match && (
-                        <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
-                          <Text span fw={600} c="bethesda.7" inherit>
-                            Note · {formatInstantDate(p.note_match.taken_at)}:{' '}
-                          </Text>
-                          <Highlight span inherit highlight={searchWords} color="yellow">
-                            {excerpt(p.note_match.body, searchWords)}
-                          </Highlight>
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
-                      <Text size="sm">{hl(formatDate(p.dob))}</Text>
-                      <Text size="xs" c="dimmed">
-                        {hl(`${ageFrom(p.dob)} yrs`)} · {sexMeta(p.sex).label}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
-                      {p.last_visit ? (
-                        <>
-                          <Text size="sm">{hl(formatDate(p.last_visit))}</Text>
-                          <Text size="xs" c="dimmed">
-                            {timeAgo(p.last_visit)}
-                          </Text>
-                        </>
-                      ) : (
-                        <Text size="sm" c="dimmed">
-                          No visits yet
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td style={{ whiteSpace: 'nowrap' }}>
-                      <Badge color={statusMeta(p.status).color} variant="light">
-                        {hl(statusMeta(p.status).label)}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
+                  <Row key={p.id} p={p} words={words} onOpen={() => openPatient(p.id)} />
                 ))}
               </Table.Tbody>
             </Table>

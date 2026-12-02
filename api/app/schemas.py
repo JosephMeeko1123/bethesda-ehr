@@ -10,6 +10,7 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -44,6 +45,7 @@ class PatientIn(BaseModel):
     status: Status = Status.ACTIVE
     allergies: list[Item] = Field(default_factory=list, max_length=50)
     conditions: list[Item] = Field(default_factory=list, max_length=50)
+    last_visit: date | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -65,6 +67,15 @@ class PatientIn(BaseModel):
             raise ValueError("Date of birth can't be in the future")
         if value.year < today.year - 130:
             raise ValueError("Date of birth is more than 130 years ago")
+        return value
+
+    @field_validator("last_visit")
+    @classmethod
+    def plausible_last_visit(cls, value: date | None, info: ValidationInfo) -> date | None:
+        if value and value > date.today():
+            raise ValueError("Last visit can't be in the future")
+        if value and (dob := info.data.get("dob")) and value < dob:
+            raise ValueError("Last visit can't be before the date of birth")
         return value
 
     @field_validator("phone")
@@ -106,27 +117,20 @@ class NoteOut(BaseModel):
     archived_at: datetime | None
 
 
-class PatientRow(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    first_name: str
-    last_name: str
-    dob: date
-    sex: Sex
-    last_visit: date | None
-    status: Status
-    note_match: NoteOut | None = None
-
-
 class PatientOut(PatientIn):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     email: str | None
-    last_visit: date | None
     created_at: datetime
     updated_at: datetime
+    archived_at: datetime | None
+
+
+class PatientRow(PatientOut):
+    """A list row: the full patient (so the UI can explain any match) plus the explaining note."""
+
+    note_match: NoteOut | None = None
 
 
 class Page[T](BaseModel):

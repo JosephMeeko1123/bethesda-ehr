@@ -1,10 +1,14 @@
-"""/patients routes: list (search, filter, sort, paging), read, create, update, delete."""
+"""/patients routes: list (search, filter, sort, paging), read, create, update, archive, restore.
 
+DELETE archives rather than erases, like notes: the chart is kept and can be restored.
+"""
+
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -53,8 +57,11 @@ def list_patients(
     order: Order = Order.ASC,
     page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    archived: bool = False,
 ):
-    query = select(Patient)
+    query = select(Patient).where(
+        Patient.archived_at.is_not(None) if archived else Patient.archived_at.is_(None)
+    )
     if q and (term := q.strip()):
         query = query.where(search_filter(term))
     if status_:
@@ -104,7 +111,24 @@ def update_patient(patient_id: int, body: PatientIn, db: DB):
 
 
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_patient(patient_id: int, db: DB):
-    db.delete(get_patient(patient_id, db))
+def archive_patient(patient_id: int, db: DB):
+    # One conditional UPDATE, so two concurrent requests can't both archive (or move the time).
+    archived = db.scalar(
+        update(Patient)
+        .where(Patient.id == patient_id, Patient.archived_at.is_(None))
+        .values(archived_at=datetime.now(UTC))
+        .returning(Patient.id)
+    )
     db.commit()
+    if archived is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{patient_id}/restore", response_model=PatientOut)
+def restore_patient(patient_id: int, db: DB):
+    patient = get_patient(patient_id, db)
+    patient.archived_at = None
+    db.commit()
+    db.refresh(patient)
+    return patient

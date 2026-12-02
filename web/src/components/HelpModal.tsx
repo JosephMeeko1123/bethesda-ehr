@@ -2,9 +2,9 @@ import { Kbd, List, Modal, Stack, Table, Text, Title } from '@mantine/core'
 
 const SHORTCUTS: [string[], string][] = [
   [['/'], 'Jump to patient search'],
-  [['Esc'], 'Clear the search, or close a patient chart'],
-  [['O'], 'Overview tab (in a patient chart)'],
-  [['N'], 'Notes tab, ready to write'],
+  [['Esc'], 'Clear the search, or close a patient chart (not while editing)'],
+  [['O'], 'Patient chart: Overview tab'],
+  [['N'], 'Patient chart: Notes tab, cursor in a new note'],
   [['Ctrl', 'Enter'], 'Save the note (⌘ Enter on Mac)'],
   [['?'], 'Open this help'],
 ]
@@ -33,10 +33,24 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
             Patient chart
           </Title>
           <List size="sm" spacing={4}>
-            <List.Item>Allergies and conditions stay visible at the top of every tab.</List.Item>
             <List.Item>
-              Statuses: Active (seen regularly), Critical (needs close follow-up), Inactive (no
-              longer seen here).
+              The list reads Last, First (sorted by last name); the chart reads First Last.
+              Allergies and conditions stay visible on every tab.
+            </List.Item>
+            <List.Item>
+              Add patient (+) is on the Patients page. Edit is at the top of each chart, Archive at
+              the bottom.
+            </List.Item>
+            <List.Item>
+              Statuses describe the patient’s standing with the practice: Active (a current
+              patient), Inactive (no longer seen here) and Deceased.
+            </List.Item>
+            <List.Item>
+              Archived and deceased charts are read-only: notes can’t be added or archived.
+            </List.Item>
+            <List.Item>
+              Archived patients are hidden but kept. Choose the Archived filter, open the patient
+              and click Restore.
             </List.Item>
             <List.Item>
               A note’s time follows the clock until you change it. Archived notes are kept and can

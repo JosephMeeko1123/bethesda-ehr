@@ -63,13 +63,30 @@ def test_delete_note_requires_matching_patient(client):
     assert client.delete(f"/patients/{pid}/notes/{note['id']}").status_code == 404
 
 
-def test_deleting_patient_deletes_their_notes(client):
+def test_archiving_a_patient_keeps_their_notes(client):
     pid = client.post(
         "/patients", json={"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01"}
     ).json()["id"]
     client.post(f"/patients/{pid}/notes", json={"body": "Note"})
     client.delete(f"/patients/{pid}")
-    assert client.get(f"/patients/{pid}/notes").status_code == 404
+    assert len(client.get(f"/patients/{pid}/notes").json()) == 1
+
+
+def test_archived_and_deceased_charts_are_read_only(client):
+    patient = {"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01"}
+    pid = client.post("/patients", json=patient).json()["id"]
+    note = client.post(f"/patients/{pid}/notes", json={"body": "Note"}).json()
+
+    client.put(f"/patients/{pid}", json={**patient, "status": "deceased"})
+    assert client.post(f"/patients/{pid}/notes", json={"body": "Late"}).status_code == 409
+    assert client.delete(f"/patients/{pid}/notes/{note['id']}").status_code == 409
+
+    client.put(f"/patients/{pid}", json={**patient, "status": "active"})
+    client.delete(f"/patients/{pid}")
+    assert client.post(f"/patients/{pid}/notes", json={"body": "Late"}).status_code == 409
+
+    client.post(f"/patients/{pid}/restore")
+    assert client.post(f"/patients/{pid}/notes", json={"body": "Back"}).status_code == 201
 
 
 def test_search_finds_patients_by_note_and_explains_why(client):

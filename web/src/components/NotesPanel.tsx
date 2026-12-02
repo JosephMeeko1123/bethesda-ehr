@@ -2,7 +2,8 @@ import {
   Alert,
   Button,
   Center,
-  Chip,
+  ActionIcon,
+  Badge,
   Group,
   Loader,
   Paper,
@@ -14,12 +15,20 @@ import {
   UnstyledButton,
 } from '@mantine/core'
 import { useInterval } from '@mantine/hooks'
-import { IconArchive, IconClock } from '@tabler/icons-react'
+import { IconArchive, IconClock, IconRefresh } from '@tabler/icons-react'
 import { useState, type FormEvent, type Ref } from 'react'
 import { fieldErrors, useAddNote, useArchiveNote, useNotes, type Note } from '../api'
 import { formatDateTime, localNow } from '../format'
 
-function NoteItem({ note, patientId }: { note: Note; patientId: number }) {
+function NoteItem({
+  note,
+  patientId,
+  readOnly,
+}: {
+  note: Note
+  patientId: number
+  readOnly: boolean
+}) {
   const [confirming, setConfirming] = useState(false)
   const archive = useArchiveNote(patientId)
   const archived = Boolean(note.archived_at)
@@ -32,6 +41,7 @@ function NoteItem({ note, patientId }: { note: Note; patientId: number }) {
           {archived && ` · Archived ${formatDateTime(note.archived_at!)}`}
         </Text>
         {!archived &&
+          !readOnly &&
           (confirming ? (
             <Group gap={4} wrap="nowrap">
               {archive.isError && (
@@ -122,29 +132,39 @@ function NoteComposer({
           error={errors.body}
         />
         <Group justify="space-between" align="flex-start" gap="xs">
-          <Group gap="xs" align="flex-start">
-            <TextInput
-              type="datetime-local"
-              value={shownTime}
-              onChange={(e) => {
-                setCustomTime(e.currentTarget.value)
-                setTimeError('')
-              }}
-              max={clock}
-              aria-label="Note time"
-              size="xs"
-              leftSection={<IconClock size={14} />}
-              error={timeError || errors.taken_at}
-            />
-            <Chip
-              size="xs"
-              checked={customTime === null}
-              onChange={() => setCustomTime(customTime === null ? clock : null)}
-              title="When on, the note is stamped with the time you save it"
-            >
-              Now
-            </Chip>
-          </Group>
+          <TextInput
+            type="datetime-local"
+            value={shownTime}
+            onChange={(e) => {
+              setCustomTime(e.currentTarget.value)
+              setTimeError('')
+            }}
+            max={clock}
+            aria-label="Note time"
+            leftSection={<IconClock size={16} />}
+            rightSectionWidth={70}
+            rightSection={
+              customTime === null ? (
+                <Tooltip label="Follows the clock; stamped when you save">
+                  <Badge size="sm" variant="dot" color="teal">
+                    Live
+                  </Badge>
+                </Tooltip>
+              ) : (
+                <Tooltip label="Use the current time">
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    aria-label="Use the current time"
+                    onClick={() => setCustomTime(null)}
+                  >
+                    <IconRefresh size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              )
+            }
+            error={timeError || errors.taken_at}
+          />
           <Button type="submit" disabled={!body.trim()} loading={add.isPending}>
             Add note
           </Button>
@@ -162,9 +182,11 @@ function NoteComposer({
 export function NotesPanel({
   patientId,
   inputRef,
+  readOnly,
 }: {
   patientId: number
   inputRef: Ref<HTMLTextAreaElement>
+  readOnly: boolean
 }) {
   const [showArchived, setShowArchived] = useState(false)
   const { data: notes, isPending, isError } = useNotes(patientId, true)
@@ -173,7 +195,13 @@ export function NotesPanel({
 
   return (
     <Stack gap="md">
-      <NoteComposer patientId={patientId} inputRef={inputRef} />
+      {readOnly ? (
+        <Text size="sm" c="dimmed">
+          This chart is read-only. Notes can’t be added or archived.
+        </Text>
+      ) : (
+        <NoteComposer patientId={patientId} inputRef={inputRef} />
+      )}
       {isPending ? (
         <Center p="md">
           <Loader size="sm" />
@@ -191,7 +219,7 @@ export function NotesPanel({
           ) : (
             <Stack gap="xs">
               {visible.map((note) => (
-                <NoteItem key={note.id} note={note} patientId={patientId} />
+                <NoteItem key={note.id} note={note} patientId={patientId} readOnly={readOnly} />
               ))}
             </Stack>
           )}

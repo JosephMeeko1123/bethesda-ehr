@@ -10,8 +10,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 class Status(StrEnum):
     ACTIVE = "active"
-    CRITICAL = "critical"
     INACTIVE = "inactive"
+    DECEASED = "deceased"
 
 
 class Sex(StrEnum):
@@ -63,6 +63,7 @@ class Patient(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Note(Base):

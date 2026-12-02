@@ -1,4 +1,4 @@
-"""Patient search: each word must match the patient's row as displayed, or one of their notes."""
+"""Patient search: each word must match a patient field (as displayed) or one of their notes."""
 
 from datetime import date, datetime
 
@@ -16,6 +16,16 @@ ROW_FIELDS = (
     func.to_char(Patient.last_visit, DISPLAY_DATE),
     cast(func.date_part("year", func.age(Patient.dob)), Integer).cast(String),
     cast(Patient.status, String),
+    Patient.email,
+    Patient.phone,
+    func.regexp_replace(Patient.phone, "[^0-9]", "", "g"),
+    Patient.address_line,
+    Patient.city,
+    Patient.state,
+    Patient.postal_code,
+    cast(Patient.blood_type, String),
+    func.array_to_string(Patient.conditions, " "),
+    func.array_to_string(Patient.allergies, " "),
 )
 
 
@@ -38,7 +48,10 @@ def words_in(term: str) -> list[str]:
 
 
 def row_matches(word: str):
-    return or_(*(contains(col, word) for col in ROW_FIELDS))
+    # Sex must match the whole word: "male" is inside "female".
+    return or_(
+        *(contains(col, word) for col in ROW_FIELDS), cast(Patient.sex, String) == word.lower()
+    )
 
 
 def note_mentions(word: str):

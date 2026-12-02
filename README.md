@@ -34,18 +34,21 @@ Configuration is optional: every variable has a working default. To override, `c
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/health` | `{"status": "ok"}` |
-| GET | `/patients` | `q` (name search), `status`, `sort` (`name`·`dob`·`last_visit`·`status`), `order` (`asc`·`desc`), `page`, `page_size` (≤ 100) |
+| GET | `/patients` | `q` (search), `status`, `archived` (`true` lists only archived patients), `sort` (`name`·`dob`·`last_visit`·`status`), `order` (`asc`·`desc`), `page`, `page_size` (≤ 100) |
 | GET | `/patients/{id}` | 404 if missing |
 | POST | `/patients` | 201 · 422 with per-field errors |
 | PUT | `/patients/{id}` | full replace · 404 · 422 |
-| DELETE | `/patients/{id}` | 204 · 404 (also deletes the patient's notes) |
+| DELETE | `/patients/{id}` | **archives** the patient (hidden from the list, chart and notes kept); 404 if missing or already archived |
+| POST | `/patients/{id}/restore` | un-archives |
 | GET | `/patients/{id}/notes` | newest first |
-| POST | `/patients/{id}/notes` | `{body, taken_at?}`; `taken_at` defaults to now, can't be in the future |
-| DELETE | `/patients/{id}/notes/{note_id}` | **archives** the note (kept for the record, hidden from the chart and search); 404 unless it's an active note of that patient |
+| POST | `/patients/{id}/notes` | `{body, taken_at?}`; `taken_at` defaults to now, can't be in the future; 409 if the chart is archived or deceased |
+| DELETE | `/patients/{id}/notes/{note_id}` | **archives** the note (kept for the record, hidden from the chart and search); 404 unless it's an active note of that patient; 409 if the chart is archived or deceased |
 
 `GET /patients/{id}/notes?include_archived=true` also returns archived notes.
 
-**Search** (`q`): each word must match something shown in the patient's row (name, date of birth or last visit as displayed, age, status) or one of their notes. When a patient matches only through a note, the row includes `note_match` so the UI can show why. An exact date (`03/14/1951`) matches date of birth.
+**Status** is the patient's standing with the practice: `active`, `inactive` or `deceased`. Archiving is separate: it hides a record from the list without changing its status.
+
+**Search** (`q`): each word must match a patient field (name, date of birth or last visit as displayed, age, sex, status, phone with or without punctuation, email, address, blood type, allergies, conditions) or one of their active notes. When a patient matches only through a note, the row includes `note_match` so the UI can show why. An exact date (`03/14/1951`) matches date of birth.
 
 Interactive docs: `/api/docs` (Swagger) and `/api/redoc` (read-only).
 
@@ -94,7 +97,7 @@ api/
     notes.py       /patients/{id}/notes routes
     search.py      search across displayed fields and notes
     middleware.py  request logging without query strings
-  migrations/      Alembic: 0001 schema, 0002 seed (+ seed_v1.py data), 0003 adds sex, 0004 note archiving
+  migrations/      Alembic: 0001 schema, 0002 seed (+ seed_v1.py data), 0003 adds sex, 0004 note archiving, 0005 patient archiving
   tests/           pytest integration tests (real Postgres)
 web/
   src/
@@ -102,8 +105,9 @@ web/
     api.ts         typed API client and query hooks
     theme.ts       Bethesda brand palette
     status.ts      status labels and colors
-    components/    app shell, header search, chart notes panel
-    pages/         Dashboard, Patients (list), PatientDetail (chart modal), NotFound
+    matching.ts    which search words to highlight; why a row matched
+    components/    PatientForm (create + edit), NotesPanel, HelpModal, SearchBox, Layout
+    pages/         Dashboard, Patients (list), PatientDetail (chart modal), NewPatient, NotFound
   nginx.conf       serves the build, proxies /api to the API
 docker-compose.yml
 ```
