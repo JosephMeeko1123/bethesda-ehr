@@ -15,7 +15,9 @@ import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
+from app.db import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 
 command.upgrade(Config("alembic.ini"), "head")
@@ -23,5 +25,12 @@ command.upgrade(Config("alembic.ini"), "head")
 
 @pytest.fixture
 def client():
-    with TestClient(app) as c:
-        yield c
+    """Each test runs inside a transaction that is rolled back, so tests never affect each other."""
+    with engine.connect() as connection, connection.begin() as transaction:
+        session = Session(connection, join_transaction_mode="create_savepoint")
+        app.dependency_overrides[get_db] = lambda: session
+        with TestClient(app) as c:
+            yield c
+        app.dependency_overrides.clear()
+        session.close()
+        transaction.rollback()

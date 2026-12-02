@@ -1,6 +1,7 @@
-import { AppShell, Burger, Group, NavLink, Text, ThemeIcon } from '@mantine/core'
+import { AppShell, Burger, Group, NavLink, Stack, Text, ThemeIcon } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { NavLink as RouterLink, Outlet, useLocation } from 'react-router'
+import { SearchBox } from './SearchBox'
 
 const links = [
   { to: '/', label: 'Dashboard' },
@@ -24,22 +25,25 @@ export function Layout() {
 
   return (
     <AppShell
-      header={{ height: 60 }}
+      header={{ height: 64 }}
       navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
       padding="lg"
     >
       <AppShell.Header>
-        <Group h="100%" px="md" gap="sm">
+        <Group h="100%" px="md" gap="md" wrap="nowrap">
           <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Menu" />
-          <ThemeIcon color="heart" radius="xl" size="md">
-            <Heart />
-          </ThemeIcon>
-          <Text fw={700} size="lg" c="bethesda.9">
-            Bethesda{' '}
-            <Text span c="bethesda.5" inherit>
-              EHR
+          <Group gap="xs" wrap="nowrap" w={{ sm: 196 }}>
+            <ThemeIcon color="heart" radius="xl" size="md">
+              <Heart />
+            </ThemeIcon>
+            <Text fw={700} size="lg" c="bethesda.9" visibleFrom="xs">
+              Bethesda{' '}
+              <Text span c="bethesda.5" inherit>
+                EHR
+              </Text>
             </Text>
-          </Text>
+          </Group>
+          <SearchBox />
         </Group>
       </AppShell.Header>
 
@@ -57,8 +61,13 @@ export function Layout() {
         ))}
       </AppShell.Navbar>
 
-      <AppShell.Main bg="gray.0">
-        <Outlet />
+      <AppShell.Main bg="#f4f7fc">
+        <Stack mih="calc(100dvh - 64px - 2 * var(--mantine-spacing-lg))" justify="space-between">
+          <Outlet />
+          <Text size="xs" c="dimmed" ta="center">
+            © 2026 Joseph Meeko · Bethesda EHR demo · All patient data is fictional
+          </Text>
+        </Stack>
       </AppShell.Main>
     </AppShell>
   )

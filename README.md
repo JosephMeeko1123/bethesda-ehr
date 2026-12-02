@@ -29,6 +29,19 @@ After a `docker compose restart`, the API takes about a second to come back. The
 
 Configuration is optional: every variable has a working default. To override, `cp .env.example .env` and edit.
 
+## API
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/health` | `{"status": "ok"}` |
+| GET | `/patients` | `q` (name search), `status`, `sort` (`name`·`dob`·`last_visit`·`status`), `order` (`asc`·`desc`), `page`, `page_size` (≤ 100) |
+| GET | `/patients/{id}` | 404 if missing |
+| POST | `/patients` | 201 · 422 with per-field errors |
+| PUT | `/patients/{id}` | full replace · 404 · 422 |
+| DELETE | `/patients/{id}` | 204 · 404 |
+
+Interactive docs: `/api/docs` (Swagger) and `/api/redoc` (read-only).
+
 ## Running tests
 
 ```bash
@@ -55,17 +68,17 @@ api/
     db.py          engine + per-request session
     models.py      SQLAlchemy tables (Patient, Note)
     schemas.py     Pydantic request/response contracts
-    patients.py    /patients routes
-    seed.py        deterministic fictional sample data
-  migrations/      Alembic: 0001 schema, 0002 seed
+    patients.py    /patients routes (search, filter, sort, paging, CRUD)
+  migrations/      Alembic: 0001 schema, 0002 seed (+ frozen seed_v1.py data)
   tests/           pytest integration tests (real Postgres)
 web/
   src/
     main.tsx       providers + routes
     api.ts         typed API client and query hooks
     theme.ts       Bethesda brand palette
-    components/    app shell
-    pages/         Dashboard, Patients, NotFound
+    status.ts      status labels and colors
+    components/    app shell, header search
+    pages/         Dashboard, Patients (list), PatientDetail (chart modal), NotFound
   nginx.conf       serves the build, proxies /api to the API
 docker-compose.yml
 ```
