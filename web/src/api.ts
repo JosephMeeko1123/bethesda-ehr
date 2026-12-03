@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 export type Status = 'active' | 'inactive' | 'deceased'
-export type Sex = 'female' | 'male' | 'other' | 'unknown'
+export type Sex = 'female' | 'male'
 export type Sort = 'name' | 'dob' | 'last_visit' | 'status'
 export type Order = 'asc' | 'desc'
 
@@ -18,7 +18,7 @@ export interface PatientInput {
   first_name: string
   last_name: string
   dob: string
-  sex: Sex
+  sex: Sex | null
   status: Status
   email: string | null
   phone: string | null
@@ -41,6 +41,17 @@ export interface Patient extends PatientInput {
 
 export interface PatientRow extends Patient {
   note_match: Note | null
+}
+
+export interface Summary {
+  patient_id: number
+  note_count: number
+  notes_sent: number
+  last_note_at: string | null
+  narrative: string
+  source: 'ai' | 'template'
+  model: string | null
+  fallback_reason: 'no_key' | 'unavailable' | null
 }
 
 export interface Page<T> {
@@ -109,6 +120,14 @@ export function useNotes(patientId: number, includeArchived = false) {
   })
 }
 
+export function useSummary(patientId: number) {
+  return useQuery({
+    queryKey: ['summary', patientId],
+    queryFn: ({ signal }) => request<Summary>(`/patients/${patientId}/summary`, { signal }),
+    staleTime: Infinity, // refetched when the chart changes (see the mutations below)
+  })
+}
+
 function useNoteMutation<T>(patientId: number, mutationFn: (input: T) => Promise<unknown>) {
   const client = useQueryClient()
   return useMutation({
@@ -116,6 +135,7 @@ function useNoteMutation<T>(patientId: number, mutationFn: (input: T) => Promise
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['notes', patientId] }),
+        client.invalidateQueries({ queryKey: ['summary', patientId] }),
         client.invalidateQueries({ queryKey: ['patients'] }),
       ]),
   })
@@ -152,7 +172,7 @@ function usePatientMutation<T>(mutationFn: (input: T) => Promise<Patient | void>
     mutationFn,
     onSuccess: () =>
       client.invalidateQueries({
-        predicate: (q) => ['patients', 'patient'].includes(q.queryKey[0] as string),
+        predicate: (q) => ['patients', 'patient', 'summary'].includes(q.queryKey[0] as string),
       }),
   })
 }

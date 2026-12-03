@@ -1,6 +1,6 @@
 import type { PatientRow } from './api'
 import { ageFrom, exactDate, formatDate, timeAgo } from './format'
-import { sexMeta, statusMeta } from './labels'
+import { sexLabel, statusMeta } from './labels'
 
 /** The words to highlight for a search: an exact date becomes the date as displayed. */
 export function searchTerms(q: string): string[] {
@@ -23,7 +23,7 @@ export function hiddenMatch(
     `${p.last_name}, ${p.first_name}`,
     formatDate(p.dob),
     `${ageFrom(p.dob)} yrs`,
-    sexMeta(p.sex).label,
+    sexLabel(p.sex),
     statusMeta(p.status).label,
     p.last_visit ? `${formatDate(p.last_visit)} ${timeAgo(p.last_visit)}` : '',
   ].join(' ')

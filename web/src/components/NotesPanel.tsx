@@ -17,6 +17,8 @@ import {
 import { useInterval } from '@mantine/hooks'
 import { IconArchive, IconClock, IconRefresh } from '@tabler/icons-react'
 import { useState, type FormEvent, type Ref } from 'react'
+import { MOD } from '../labels'
+import { Shortcut } from './Shortcut'
 import { fieldErrors, useAddNote, useArchiveNote, useNotes, type Note } from '../api'
 import { formatDateTime, localNow } from '../format'
 
@@ -165,7 +167,12 @@ function NoteComposer({
             }
             error={timeError || errors.taken_at}
           />
-          <Button type="submit" disabled={!body.trim()} loading={add.isPending}>
+          <Button
+            type="submit"
+            disabled={!body.trim()}
+            loading={add.isPending}
+            rightSection={<Shortcut keys={[MOD, '↵']} />}
+          >
             Add note
           </Button>
         </Group>

@@ -64,16 +64,15 @@ def test_delete_note_requires_matching_patient(client):
 
 
 def test_archiving_a_patient_keeps_their_notes(client):
-    pid = client.post(
-        "/patients", json={"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01"}
-    ).json()["id"]
+    patient = {"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01", "sex": "male"}
+    pid = client.post("/patients", json=patient).json()["id"]
     client.post(f"/patients/{pid}/notes", json={"body": "Note"})
     client.delete(f"/patients/{pid}")
     assert len(client.get(f"/patients/{pid}/notes").json()) == 1
 
 
 def test_archived_and_deceased_charts_are_read_only(client):
-    patient = {"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01"}
+    patient = {"first_name": "Temp", "last_name": "Patient", "dob": "1990-01-01", "sex": "male"}
     pid = client.post("/patients", json=patient).json()["id"]
     note = client.post(f"/patients/{pid}/notes", json={"body": "Note"}).json()
 

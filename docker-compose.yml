@@ -20,6 +20,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bethesda}:${POSTGRES_PASSWORD:-bethesda}@db:5432/${POSTGRES_DB:-bethesda}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SUMMARY_MODEL: ${SUMMARY_MODEL:-claude-haiku-5-5}
+      CLINIC_TZ: ${CLINIC_TZ:-America/Los_Angeles}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

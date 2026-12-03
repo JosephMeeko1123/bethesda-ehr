@@ -1,5 +1,6 @@
-"""Request logging: method, path, status and duration. Query strings are left out because
-search terms can contain patient names or dates of birth."""
+"""Request logging: method, route, status and duration. The route template is logged
+(`/patients/{patient_id}`), not the raw path or query string, so logs carry no record ids,
+search terms, names or dates of birth."""
 
 import logging
 import time
@@ -15,8 +16,7 @@ async def log_requests(request: Request, call_next):
     response = await call_next(request)
     elapsed_ms = (time.perf_counter() - start) * 1000
     response.headers["Server-Timing"] = f"app;dur={elapsed_ms:.1f}"
-    if request.url.path != "/health":
-        log.info(
-            "%s %s %s %.1fms", request.method, request.url.path, response.status_code, elapsed_ms
-        )
+    route = getattr(request.scope.get("route"), "path", "(unmatched)")
+    if route != "/health":
+        log.info("%s %s %s %.1fms", request.method, route, response.status_code, elapsed_ms)
     return response

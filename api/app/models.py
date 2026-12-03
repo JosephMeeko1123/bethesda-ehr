@@ -17,8 +17,6 @@ class Status(StrEnum):
 class Sex(StrEnum):
     FEMALE = "female"
     MALE = "male"
-    OTHER = "other"
-    UNKNOWN = "unknown"
 
 
 class BloodType(StrEnum):
@@ -47,7 +45,7 @@ class Patient(Base):
     first_name: Mapped[str] = mapped_column(String(100))
     last_name: Mapped[str] = mapped_column(String(100), index=True)
     dob: Mapped[date] = mapped_column(Date)
-    sex: Mapped[Sex] = mapped_column(pg_enum(Sex, "patient_sex"), server_default=Sex.UNKNOWN.value)
+    sex: Mapped[Sex | None] = mapped_column(pg_enum(Sex, "patient_sex"))
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(32))
     address_line: Mapped[str | None] = mapped_column(String(255))

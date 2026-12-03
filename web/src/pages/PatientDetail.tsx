@@ -1,32 +1,29 @@
 import {
+  ActionIcon,
   Alert,
-  Button,
-  FocusTrap,
-  ThemeIcon,
   Badge,
+  Button,
   Center,
+  FocusTrap,
   Group,
   Loader,
   Modal,
-  SimpleGrid,
   Stack,
   Tabs,
   Text,
   Tooltip,
-  Title,
 } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
 import {
-  IconAlertTriangle,
   IconArchive,
+  IconHelpCircle,
   IconId,
   IconNotes,
   IconPencil,
   IconRotate,
-  IconStethoscope,
-  IconUser,
+  IconSparkles,
 } from '@tabler/icons-react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useContext, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   ApiError,
@@ -36,137 +33,39 @@ import {
   useRestorePatient,
   type Patient,
 } from '../api'
-import { PatientForm } from '../components/PatientForm'
+import { ChartFooter, ChartTitle, ClinicalStrip, PatientFields } from '../components/Chart'
 import { NotesPanel } from '../components/NotesPanel'
-import { ageFrom, formatDate, formatInstantDate } from '../format'
-import { sexMeta, statusMeta } from '../labels'
+import { Shortcut } from '../components/Shortcut'
+import { SummaryPanel } from '../components/SummaryPanel'
+import { HelpContext } from '../help'
+import { formatInstantDate } from '../format'
+import { notifySaved, usePatientForm } from '../patientForm'
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <Text size="xs" c="dimmed" fw={600} tt="uppercase">
-        {label}
-      </Text>
-      <Text size="sm">{children || '—'}</Text>
-    </div>
-  )
-}
+const fullName = (p: Patient) => `${p.first_name} ${p.last_name}`
 
-function ChartTitle({ patient }: { patient: Patient }) {
-  return (
-    <Group gap="sm" wrap="nowrap" align="flex-start">
-      <ThemeIcon size={44} radius="xl" variant="light" aria-hidden visibleFrom="sm">
-        <IconUser size={24} />
-      </ThemeIcon>
-      <div>
-        <Group gap="xs" wrap="nowrap" align="center">
-          <Title order={3} c="bethesda.9" lh={1.2}>
-            {patient.first_name} {patient.last_name}
-          </Title>
-          <Badge
-            color={statusMeta(patient.status).color}
-            variant="filled"
-            size="sm"
-            style={{ flexShrink: 0 }}
-          >
-            {statusMeta(patient.status).label}
-          </Badge>
-          {patient.archived_at && (
-            <Badge color="gray.7" variant="outline" size="sm" style={{ flexShrink: 0 }}>
-              Archived
-            </Badge>
-          )}
-        </Group>
-        <Text size="sm" c="dimmed">
-          {sexMeta(patient.sex).label} · {formatDate(patient.dob)} · {ageFrom(patient.dob)} yrs
-        </Text>
-      </div>
-    </Group>
-  )
-}
-
-/** Allergies and conditions stay visible on every tab, side by side, with distinct styles. */
-function ClinicalStrip({ patient }: { patient: Patient }) {
-  const hasAllergies = patient.allergies.length > 0
-  return (
-    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-      <Group gap={6} align="center" wrap="wrap">
-        <Group gap={4} wrap="nowrap">
-          <IconAlertTriangle
-            size={16}
-            color={`var(--mantine-color-${hasAllergies ? 'heart-8' : 'gray-5'})`}
-          />
-          <Text size="xs" fw={700} tt="uppercase" c={hasAllergies ? 'heart.8' : 'dimmed'}>
-            Allergies
-          </Text>
-        </Group>
-        {hasAllergies ? (
-          patient.allergies.map((a) => (
-            <Badge key={a} color="heart.8" variant="outline" tt="none" size="md">
-              {a}
-            </Badge>
-          ))
-        ) : (
-          <Text size="sm" c="dimmed">
-            None recorded
-          </Text>
-        )}
-      </Group>
-      <Group gap={6} align="center" wrap="wrap">
-        <Group gap={4} wrap="nowrap">
-          <IconStethoscope size={16} color="var(--mantine-color-bethesda-7)" />
-          <Text size="xs" fw={700} tt="uppercase" c="bethesda.7">
-            Conditions
-          </Text>
-        </Group>
-        {patient.conditions.length ? (
-          patient.conditions.map((c) => (
-            <Text key={c} size="sm" px={8} py={1} bg="gray.1" style={{ borderRadius: 6 }}>
-              {c}
-            </Text>
-          ))
-        ) : (
-          <Text size="sm" c="dimmed">
-            None recorded
-          </Text>
-        )}
-      </Group>
-    </SimpleGrid>
-  )
-}
-
-function Overview({ patient }: { patient: Patient }) {
-  const address = [
-    patient.address_line,
-    patient.city,
-    [patient.state, patient.postal_code].filter(Boolean).join(' '),
-  ]
-    .filter(Boolean)
-    .join(', ')
-  return (
-    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
-      <Field label="Phone">{patient.phone}</Field>
-      <Field label="Email">{patient.email}</Field>
-      <Field label="Address">{address}</Field>
-      <Field label="Blood type">{patient.blood_type ?? 'Unknown'}</Field>
-      <Field label="Last visit">
-        {patient.last_visit ? formatDate(patient.last_visit) : 'No visits yet'}
-      </Field>
-      <Field label="Sex">{sexMeta(patient.sex).label}</Field>
-    </SimpleGrid>
-  )
-}
-
-function ChartTabs({ patient }: { patient: Patient }) {
-  const [tab, setTab] = useState<string | null>('overview')
+function ChartTabs({
+  patient,
+  editor,
+  tab,
+  setTab,
+  editing,
+}: {
+  patient: Patient
+  editor: ReactNode
+  tab: string
+  setTab: (tab: string) => void
+  editing: boolean
+}) {
   const noteInput = useRef<HTMLTextAreaElement>(null)
   const { data: notes } = useNotes(patient.id)
 
   useHotkeys([
     ['o', () => setTab('overview')],
+    ['s', () => !editing && setTab('summary')],
     [
       'n',
       () => {
+        if (editing) return
         setTab('notes')
         requestAnimationFrame(() => noteInput.current?.focus())
       },
@@ -174,29 +73,49 @@ function ChartTabs({ patient }: { patient: Patient }) {
   ])
 
   return (
-    <Tabs value={tab} onChange={setTab}>
+    <Tabs value={tab} onChange={(value) => value && setTab(value)}>
       <Tabs.List>
-        <Tooltip label="Overview (O)" openDelay={400}>
-          <Tabs.Tab value="overview" leftSection={<IconId size={16} />}>
-            Overview
-          </Tabs.Tab>
-        </Tooltip>
-        <Tooltip label="Notes (N)" openDelay={400}>
-          <Tabs.Tab
-            value="notes"
-            leftSection={<IconNotes size={16} />}
-            rightSection={
+        <Tabs.Tab
+          value="overview"
+          leftSection={<IconId size={16} />}
+          rightSection={!editing && <Shortcut keys={['O']} />}
+        >
+          Overview
+        </Tabs.Tab>
+        <Tabs.Tab
+          value="notes"
+          leftSection={<IconNotes size={16} />}
+          rightSection={
+            <Group gap={6} wrap="nowrap">
               <Badge size="xs" variant="light" circle>
                 {notes?.length ?? '·'}
               </Badge>
-            }
-          >
-            Notes
-          </Tabs.Tab>
-        </Tooltip>
+              {!editing && <Shortcut keys={['N']} />}
+            </Group>
+          }
+          disabled={editing}
+        >
+          Notes
+        </Tabs.Tab>
+        <Tabs.Tab
+          value="summary"
+          leftSection={<IconSparkles size={16} />}
+          rightSection={!editing && <Shortcut keys={['S']} />}
+          disabled={editing}
+        >
+          Summary
+        </Tabs.Tab>
+        {editing && (
+          <Text size="xs" c="dimmed" ml="auto" style={{ alignSelf: 'center' }}>
+            Save or cancel to use Notes and Summary
+          </Text>
+        )}
       </Tabs.List>
       <Tabs.Panel value="overview" pt="lg">
-        <Overview patient={patient} />
+        {editor}
+      </Tabs.Panel>
+      <Tabs.Panel value="summary" pt="lg">
+        {tab === 'summary' && <SummaryPanel patientId={patient.id} />}
       </Tabs.Panel>
       <Tabs.Panel value="notes" pt="lg">
         <NotesPanel
@@ -209,65 +128,84 @@ function ChartTabs({ patient }: { patient: Patient }) {
   )
 }
 
-/** Archive/restore sit in the footer, away from Edit and Close, so they're hard to hit by accident. */
-function ChartFooter({ patient }: { patient: Patient }) {
+/** Archive sits bottom-left, away from Edit, so it's hard to hit by accident. */
+function ViewFooter({ patient, onEdit }: { patient: Patient; onEdit: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const archive = useArchivePatient(patient.id)
   const restore = useRestorePatient(patient.id)
   const failed = archive.isError || restore.isError
+  const message = failed
+    ? 'That didn’t go through. Check the connection and try again.'
+    : patient.archived_at
+      ? `Archived ${formatInstantDate(patient.archived_at)}. Hidden from the list; chart and notes are kept.`
+      : `Archive ${patient.first_name}? Hidden from the list; can be restored.`
+  const note = (
+    <Text size="xs" c={failed ? 'heart.8' : 'dimmed'}>
+      {message}
+    </Text>
+  )
 
-  return (
-    <Group
-      justify="space-between"
-      gap="xs"
-      pt="sm"
-      mt="md"
-      style={{ borderTop: '1px solid var(--mantine-color-gray-2)' }}
-    >
-      <Text size="xs" c={failed ? 'heart.8' : 'dimmed'}>
-        {failed
-          ? 'That didn’t go through. Check the connection and try again.'
-          : patient.archived_at
-            ? `Archived ${formatInstantDate(patient.archived_at)}. Hidden from the list; chart and notes are kept.`
-            : confirming
-              ? `Archive ${patient.first_name}? Hidden from the list; can be restored.`
-              : ''}
-      </Text>
-      {patient.archived_at ? (
-        <Button
-          size="xs"
-          variant="default"
-          leftSection={<IconRotate size={14} />}
-          loading={restore.isPending}
-          onClick={() => restore.mutate()}
-        >
-          {restore.isError ? 'Retry' : 'Restore'}
-        </Button>
-      ) : confirming ? (
-        <Group gap={4}>
-          <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
-            Keep
-          </Button>
+  if (patient.archived_at)
+    return (
+      <ChartFooter
+        left={note}
+        right={
           <Button
             size="xs"
-            color="dark"
-            loading={archive.isPending}
-            onClick={() => archive.mutate()}
+            variant="default"
+            leftSection={<IconRotate size={14} />}
+            loading={restore.isPending}
+            onClick={() =>
+              restore.mutate(undefined, {
+                onSuccess: () => notifySaved(`Restored ${fullName(patient)}`),
+              })
+            }
           >
-            {archive.isError ? 'Retry' : 'Archive'}
+            {restore.isError ? 'Retry' : 'Restore'}
           </Button>
-        </Group>
-      ) : (
-        <Button
-          size="xs"
-          variant="default"
-          leftSection={<IconArchive size={14} />}
-          onClick={() => setConfirming(true)}
-        >
-          Archive
+        }
+      />
+    )
+
+  return (
+    <ChartFooter
+      left={
+        confirming ? (
+          <>
+            {note}
+            <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
+              Keep
+            </Button>
+            <Button
+              size="xs"
+              color="dark"
+              loading={archive.isPending}
+              onClick={() =>
+                archive.mutate(undefined, {
+                  onSuccess: () => notifySaved(`Archived ${fullName(patient)}`),
+                })
+              }
+            >
+              {archive.isError ? 'Retry' : 'Archive'}
+            </Button>
+          </>
+        ) : (
+          <Button
+            size="xs"
+            variant="default"
+            leftSection={<IconArchive size={14} />}
+            onClick={() => setConfirming(true)}
+          >
+            Archive
+          </Button>
+        )
+      }
+      right={
+        <Button size="xs" variant="default" leftSection={<IconPencil size={14} />} onClick={onEdit}>
+          Edit
         </Button>
-      )}
-    </Group>
+      }
+    />
   )
 }
 
@@ -278,11 +216,18 @@ export function PatientDetail() {
   const { state } = useLocation()
   const mobile = useMediaQuery('(max-width: 48em)')
   const [editing, setEditing] = useState(false)
+  const [tab, setTab] = useState('overview')
+  const help = useContext(HelpContext)
+  const [zoomed, setZoomed] = useState(false)
+  const covered = help.opened || zoomed // Esc belongs to the window on top
   const { data, isPending, error } = usePatient(Number(id))
+  const { form, save, submit, saveError, start } = usePatientForm(Number(id))
   const close = () =>
     state?.fromList
       ? navigate(-1)
       : navigate({ pathname: '/patients', search: params.toString() }, { replace: true })
+  const edit = editing ? form : undefined
+  const values = editing ? form.values : data
 
   return (
     <Modal
@@ -291,21 +236,21 @@ export function PatientDetail() {
       size="xl"
       fullScreen={mobile}
       radius="md"
+      withCloseButton={!editing}
       title={
-        data ? (
-          <Group justify="space-between" wrap="nowrap" gap="xs" align="flex-start">
-            <ChartTitle patient={data} />
-            {!editing && !data.archived_at && (
-              <Button
-                size="xs"
-                variant="default"
-                mr="md"
-                leftSection={<IconPencil size={14} />}
-                onClick={() => setEditing(true)}
-              >
-                Edit
-              </Button>
-            )}
+        data && values ? (
+          <Group justify="space-between" wrap="nowrap" align="flex-start">
+            <ChartTitle
+              values={values}
+              archived={Boolean(data.archived_at)}
+              id={data.id}
+              onZoom={setZoomed}
+            />
+            <Tooltip label="Chart shortcuts and help (?)">
+              <ActionIcon variant="subtle" color="gray" aria-label="Chart help" onClick={help.open}>
+                <IconHelpCircle size={18} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
         ) : (
           'Patient chart'
@@ -313,7 +258,8 @@ export function PatientDetail() {
       }
       styles={{ header: { alignItems: 'flex-start' }, title: { flex: 1 } }}
       closeButtonProps={{ 'aria-label': 'Close patient chart', title: 'Close (Esc)' }}
-      closeOnEscape={!editing}
+      closeOnEscape={!editing && !covered}
+      closeOnClickOutside={!editing}
     >
       <FocusTrap.InitialFocus />
       {isPending ? (
@@ -326,17 +272,57 @@ export function PatientDetail() {
             ? 'This patient doesn’t exist.'
             : 'Couldn’t load this patient. Try again in a moment.'}
         </Alert>
-      ) : editing ? (
-        <PatientForm
-          patient={data}
-          onSaved={() => setEditing(false)}
-          onCancel={() => setEditing(false)}
-        />
       ) : (
         <Stack gap="sm">
-          <ClinicalStrip patient={data} />
-          <ChartTabs patient={data} />
-          <ChartFooter patient={data} />
+          <ClinicalStrip values={values!} form={edit} />
+          <ChartTabs
+            patient={data}
+            editor={<PatientFields values={values!} form={edit} />}
+            tab={tab}
+            setTab={setTab}
+            editing={editing}
+          />
+          {editing ? (
+            <ChartFooter
+              left={
+                saveError && (
+                  <Text size="xs" c="heart.8">
+                    {saveError}
+                  </Text>
+                )
+              }
+              right={
+                <>
+                  <Button size="xs" variant="default" onClick={() => setEditing(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    size="xs"
+                    loading={save.isPending}
+                    onClick={submit(
+                      (saved) => {
+                        notifySaved(`Saved ${fullName(saved)}`)
+                        setEditing(false)
+                      },
+                      () => setTab('overview'), // show the fields with errors
+                    )}
+                  >
+                    Save
+                  </Button>
+                </>
+              }
+            />
+          ) : (
+            <ViewFooter
+              patient={data}
+              onEdit={() => {
+                start(data)
+                setTab('overview')
+                setEditing(true)
+                requestAnimationFrame(() => document.getElementById('patient-first_name')?.focus())
+              }}
+            />
+          )}
         </Stack>
       )}
     </Modal>

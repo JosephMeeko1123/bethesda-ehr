@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Alert,
   Badge,
   Box,
@@ -15,7 +14,6 @@ import {
   Table,
   Text,
   Title,
-  Tooltip,
   UnstyledButton,
 } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
@@ -30,15 +28,39 @@ import {
   type Status,
 } from '../api'
 import { ageFrom, excerpt, formatDate, formatInstantDate, timeAgo } from '../format'
-import { STATUSES, sexMeta, statusMeta } from '../labels'
+import { STATUSES, sexLabel, statusMeta } from '../labels'
+import { PatientAvatar } from '../components/PatientAvatar'
 import { hiddenMatch, searchTerms } from '../matching'
 
 const MAX_PAGE = 10_000
-const NEXT_ORDER: Record<Order | '', Order | ''> = { '': 'asc', asc: 'desc', desc: '' }
+const SORT_KEY = 'bethesda.sort'
+
+/** The last sort chosen, kept in this browser so a refresh or a new visit keeps it. */
+function savedSort(): { sort: Sort; order: Order } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SORT_KEY) ?? '')
+    if (
+      ['name', 'dob', 'last_visit', 'status'].includes(saved.sort) &&
+      ['asc', 'desc'].includes(saved.order)
+    )
+      return saved
+  } catch {
+    // nothing saved, or storage unavailable
+  }
+  return { sort: 'name', order: 'asc' }
+}
+
+function saveSort(sort: Sort, order: Order) {
+  try {
+    localStorage.setItem(SORT_KEY, JSON.stringify({ sort, order }))
+  } catch {
+    // storage unavailable: the URL still holds the sort
+  }
+}
 const FILTERS = [
-  { value: 'all', label: 'All', color: 'bethesda' },
+  { value: 'all', label: 'All', color: 'dark' },
   ...STATUSES,
-  { value: 'archived', label: 'Archived', color: 'gray.7' },
+  { value: 'archived', label: 'Archived', color: undefined },
 ]
 
 function parsePage(raw: string | null): number {
@@ -52,8 +74,8 @@ function useListParams() {
   const query: PatientQuery = {
     q: params.get('q') ?? '',
     status: (params.get('status') ?? '') as Status | '',
-    sort: (params.get('sort') ?? '') as Sort | '',
-    order: (params.get('order') ?? '') as Order | '',
+    sort: (params.get('sort') as Sort) || savedSort().sort,
+    order: (params.get('order') as Order) || (params.get('sort') ? 'asc' : savedSort().order),
     page: parsePage(params.get('page')),
     archived: params.get('archived') === 'true',
   }
@@ -93,11 +115,11 @@ function SortHeader({
   label: string
   field: Sort
   query: PatientQuery
-  onSort: (sort: Sort | '', order: Order | '') => void
+  onSort: (sort: Sort, order: Order) => void
   desktopOnly?: boolean
 }) {
   const order = query.sort === field ? query.order || 'asc' : ''
-  const next = NEXT_ORDER[order]
+  const next: Order = order === 'asc' ? 'desc' : 'asc' // a new column starts A→Z / oldest first
   return (
     <Table.Th
       aria-sort={order === 'asc' ? 'ascending' : order === 'desc' ? 'descending' : 'none'}
@@ -108,7 +130,7 @@ function SortHeader({
           : { whiteSpace: 'nowrap', width: '1%', minWidth: field === 'status' ? 128 : undefined }
       }
     >
-      <UnstyledButton onClick={() => onSort(next && field, next)} fw={600} fz="sm">
+      <UnstyledButton onClick={() => onSort(field, next)} fw={600} fz="sm">
         <Group gap={6} wrap="nowrap">
           {label}
           <SortCarets order={order} />
@@ -181,8 +203,19 @@ function EmptyState({
           </Button>
         )}
         {query.q && (
-          <Button variant="light" size="xs" onClick={() => update({ q: '' })}>
+          <Button variant="default" size="xs" onClick={() => update({ q: '' })}>
             Clear search
+          </Button>
+        )}
+        {query.q && !query.archived && (
+          <Button
+            size="xs"
+            leftSection={<IconPlus size={14} />}
+            component={Link}
+            to="new"
+            state={{ name: query.q }}
+          >
+            New patient
           </Button>
         )}
       </Group>
@@ -206,34 +239,39 @@ function Row({ p, words, onOpen }: { p: PatientRow; words: string[]; onOpen: () 
       style={{ cursor: 'pointer' }}
     >
       <Table.Td>
-        <Text fw={600} c="bethesda.9">
-          {hl(`${p.last_name}, ${p.first_name}`)}
-        </Text>
-        <Text size="xs" c="dimmed">
-          {hl(sexMeta(p.sex).label)}
-          <Text span hiddenFrom="sm" inherit>
-            {' · '}
-            {hl(`${formatDate(p.dob)} · ${ageFrom(p.dob)} yrs`)}
-          </Text>
-        </Text>
-        {p.note_match && (
-          <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
-            <Text span fw={600} c="bethesda.7" inherit>
-              Note · {formatInstantDate(p.note_match.taken_at)}:{' '}
+        <Group gap="sm" wrap="nowrap" align="flex-start">
+          <PatientAvatar id={p.id} name={`${p.first_name} ${p.last_name}`} size={36} />
+          <div>
+            <Text fw={600} c="bethesda.9">
+              {hl(`${p.last_name}, ${p.first_name}`)}
             </Text>
-            {hl(excerpt(p.note_match.body, words))}
-          </Text>
-        )}
-        {field && (
-          <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
-            <Text span fw={600} c="bethesda.7" inherit>
-              {field.label}:{' '}
+            <Text size="xs" c="dimmed">
+              {hl(sexLabel(p.sex))}
+              <Text span hiddenFrom="sm" inherit>
+                {' · '}
+                {hl(`${formatDate(p.dob)} · ${ageFrom(p.dob)} yrs`)}
+              </Text>
             </Text>
-            <Highlight span inherit highlight={field.highlight} color="yellow">
-              {field.value}
-            </Highlight>
-          </Text>
-        )}
+            {p.note_match && (
+              <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
+                <Text span fw={600} c="bethesda.7" inherit>
+                  Note · {formatInstantDate(p.note_match.taken_at)}:{' '}
+                </Text>
+                {hl(excerpt(p.note_match.body, words))}
+              </Text>
+            )}
+            {field && (
+              <Text size="xs" c="dimmed" lineClamp={2} maw={420} mt={2}>
+                <Text span fw={600} c="bethesda.7" inherit>
+                  {field.label}:{' '}
+                </Text>
+                <Highlight span inherit highlight={field.highlight} color="yellow">
+                  {field.value}
+                </Highlight>
+              </Text>
+            )}
+          </div>
+        </Group>
       </Table.Td>
       <Table.Td visibleFrom="sm" style={{ whiteSpace: 'nowrap' }}>
         <Text size="sm">{hl(formatDate(p.dob))}</Text>
@@ -286,25 +324,16 @@ export function Patients() {
   const words = searchTerms(query.q)
   const openPatient = (id: number) =>
     navigate({ pathname: String(id), search: params.toString() }, { state: { fromList: true } })
-  const onSort = (sort: Sort | '', order: Order | '') => update({ sort, order })
+  const onSort = (sort: Sort, order: Order) => {
+    saveSort(sort, order)
+    update({ sort, order })
+  }
 
   return (
     <Stack gap="md">
       <Group justify="space-between" align="flex-end" gap="sm">
         <div>
-          <Group gap="sm" align="center">
-            <Title order={2}>Patients</Title>
-            <Tooltip label="Add patient">
-              <ActionIcon
-                component={Link}
-                to={{ pathname: 'new', search: params.toString() }}
-                size="lg"
-                aria-label="Add patient"
-              >
-                <IconPlus size={18} />
-              </ActionIcon>
-            </Tooltip>
-          </Group>
+          <Title order={2}>Patients</Title>
           <Text c="dimmed" size="sm" aria-live="polite">
             {isError && !data ? (
               'Patients unavailable'
@@ -323,6 +352,12 @@ export function Patients() {
           }
           data={FILTERS.map(({ value, label }) => ({ value, label }))}
           color={FILTERS.find((f) => f.value === filter)?.color}
+          autoContrast
+          styles={
+            filter === 'archived'
+              ? { indicator: { border: '1px solid var(--mantine-color-gray-7)' } } // outlined, like its badge
+              : undefined
+          }
           aria-label="Filter patients"
         />
       </Group>

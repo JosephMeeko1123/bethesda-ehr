@@ -2,6 +2,7 @@ import {
   ActionIcon,
   AppShell,
   Burger,
+  Button,
   Group,
   Image,
   NavLink,
@@ -10,7 +11,8 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { useDisclosure, useWindowEvent } from '@mantine/hooks'
-import { IconHelpCircle } from '@tabler/icons-react'
+import { IconHelpCircle, IconPlus } from '@tabler/icons-react'
+import { HelpContext } from '../help'
 import { Link, NavLink as RouterLink, Outlet, useLocation } from 'react-router'
 import { HelpModal } from './HelpModal'
 import { SearchBox } from './SearchBox'
@@ -28,7 +30,7 @@ export function Layout() {
       event.target instanceof HTMLElement && event.target.closest('input, textarea, select')
     if (event.key === '?' && !typing) help.open()
   })
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
   return (
     <AppShell
@@ -61,12 +63,30 @@ export function Layout() {
             </Group>
           </Link>
           <SearchBox />
+          <Button
+            component={Link}
+            to={{ pathname: '/patients/new', search: pathname === '/patients' ? search : '' }}
+            leftSection={<IconPlus size={16} />}
+            ml="auto"
+            visibleFrom="sm"
+          >
+            New patient
+          </Button>
+          <ActionIcon
+            component={Link}
+            to="/patients/new"
+            size="lg"
+            hiddenFrom="sm"
+            ml="auto"
+            aria-label="New patient"
+          >
+            <IconPlus size={18} />
+          </ActionIcon>
           <Tooltip label="Help and shortcuts (?)">
             <ActionIcon
               variant="subtle"
               color="gray"
               size="lg"
-              ml="auto"
               aria-label="Help"
               onClick={help.open}
             >
@@ -92,7 +112,9 @@ export function Layout() {
 
       <AppShell.Main bg="#f4f7fc">
         <Stack mih="calc(100dvh - 64px - 2 * var(--mantine-spacing-lg))" justify="space-between">
-          <Outlet />
+          <HelpContext.Provider value={{ open: help.open, opened: helpOpened }}>
+            <Outlet />
+          </HelpContext.Provider>
           <Text size="xs" c="dimmed" ta="center">
             © 2026 Joseph Meeko · Bethesda EHR demo · All patient data is fictional
           </Text>
