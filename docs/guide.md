@@ -12,7 +12,7 @@ The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across 
 
 Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, **patients by town**, and **patients by status**. Click a condition, allergy or town row, or a status, to open those patients. The age bars are informational.
 
-Arrange it right on the page: drag a card by its title to move it, click its **S/M/L** button to make it small, medium or large (bigger cards show more rows), and click **×** to hide it. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
+Arrange it right on the page: drag a card by its title to move it, click **S**, **M** or **L** on it to make it small, medium or large (cards line up at the same height; a large card has its row to itself and shows more), and click **×** to hide it. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
 
 ### 2. Find patients by chart fields and notes
 

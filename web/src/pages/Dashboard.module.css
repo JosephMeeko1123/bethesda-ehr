@@ -1,9 +1,33 @@
-/* Each card keeps its own height instead of stretching to the tallest card in its row. */
+/* Cards share one height, and dense packing lets a later small card fill a gap in a row. */
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  align-items: start;
+  grid-auto-flow: row dense;
   gap: var(--mantine-spacing-md);
+}
+
+.card {
+  height: 290px;
+  display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A large card has its row to itself, so it can be exactly as tall as its content. */
+.card[data-size='l'] {
+  height: auto;
+}
+
+/* Phones stack cards in one column, so each takes the height its content needs. */
+@media (max-width: 61.99em) {
+  .card {
+    height: auto;
+  }
 }
 
 .row {

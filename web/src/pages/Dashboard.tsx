@@ -25,8 +25,7 @@ import {
   Checkbox,
   Group,
   Popover,
-  Progress,
-  SimpleGrid,
+  SegmentedControl,
   Skeleton,
   Stack,
   Text,
@@ -57,7 +56,7 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useBriefing, useDashboard, type DashboardData, type PatientBrief } from '../api'
 import { PatientAvatar } from '../components/PatientAvatar'
-import { BarList, SplitBar } from '../dashboard/charts'
+import { BarList } from '../dashboard/charts'
 import { formatDate, formatInstantDate } from '../format'
 import classes from './Dashboard.module.css'
 
@@ -66,9 +65,9 @@ type Placed = { id: string; size: Size }
 
 // Twelve columns: three small cards, a small and a medium, or one large card fill a row.
 const SPAN: Record<Size, number> = { s: 4, m: 8, l: 12 }
-// Bigger cards show more rows.
-const ROWS: Record<Size, number> = { s: 4, m: 5, l: 8 }
-const NEXT: Record<Size, Size> = { s: 'm', m: 'l', l: 's' }
+// Every card is the same height, so cards line up in any arrangement; lists show this many rows.
+const ROWS = 4
+const ROWS_LARGE = 8 // a large card has its row to itself and grows to fit
 const SIZE_NAMES: Record<Size, string> = { s: 'Small', m: 'Medium', l: 'Large' }
 
 // Status hues, stepped so each holds up as a filled bar (validated).
@@ -79,7 +78,6 @@ const SEGMENTS = [
   { key: 'archived', label: 'Archived', color: 'gray.6', to: '/patients?archived=true' },
 ] as const
 
-const swatch = (color: string) => `var(--mantine-color-${color.replace('.', '-')})`
 const search = (label: string) => `/patients?q=${encodeURIComponent(label)}`
 
 interface ModuleDef {
@@ -125,50 +123,6 @@ function Empty({ children }: { children: ReactNode }) {
     <Text c="dimmed" size="sm">
       {children}
     </Text>
-  )
-}
-
-function StatusChart({ counts }: { counts: DashboardData['counts'] }) {
-  const total = Math.max(
-    1,
-    SEGMENTS.reduce((sum, s) => sum + counts[s.key], 0),
-  )
-  return (
-    <Stack gap="sm">
-      <Progress.Root size={12} radius="xl" aria-hidden>
-        {SEGMENTS.map((s) => (
-          <Progress.Section
-            key={s.key}
-            value={(counts[s.key] / total) * 100}
-            color={s.color}
-            style={{ borderRight: '2px solid var(--mantine-color-body)' }}
-          />
-        ))}
-      </Progress.Root>
-      <SimpleGrid cols={2} spacing={4} verticalSpacing={4}>
-        {SEGMENTS.map((s) => (
-          <UnstyledButton
-            key={s.key}
-            component={Link}
-            to={s.to}
-            className={classes.row}
-            px={6}
-            py={4}
-            aria-label={`${s.label}: ${counts[s.key]} patients. Show them`}
-          >
-            <Group gap={8} wrap="nowrap">
-              <Box w={10} h={10} bg={swatch(s.color)} style={{ borderRadius: '50%' }} />
-              <Text size="sm" style={{ flex: 1 }}>
-                {s.label}
-              </Text>
-              <Text size="sm" fw={700} className={classes.number}>
-                {counts[s.key]}
-              </Text>
-            </Group>
-          </UnstyledButton>
-        ))}
-      </SimpleGrid>
-    </Stack>
   )
 }
 
@@ -343,7 +297,13 @@ const MODULES: ModuleDef[] = [
     title: 'Patients by status',
     icon: IconChartBar,
     size: 's',
-    render: (data) => <StatusChart counts={data.counts} />,
+    render: (data) => (
+      <BarList
+        items={SEGMENTS.map((seg) => ({ label: seg.label, count: data.counts[seg.key] }))}
+        color={(t) => SEGMENTS.find((seg) => seg.label === t.label)!.color}
+        linkTo={(t) => SEGMENTS.find((seg) => seg.label === t.label)!.to}
+      />
+    ),
   },
   {
     id: 'blood',
@@ -359,9 +319,7 @@ const MODULES: ModuleDef[] = [
     icon: IconGenderBigender,
     size: 's',
     hidden: true,
-    render: (data) => (
-      <SplitBar items={data.profile.sexes} colors={['grape.5', 'bethesda.5', 'gray.4']} />
-    ),
+    render: (data) => <BarList items={data.profile.sexes} color="grape.5" />,
   },
 ]
 const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]))
@@ -381,7 +339,7 @@ function ModuleCard({
   span: number
   resizable: boolean
   data: DashboardData
-  onSize: () => void
+  onSize: (size: Size) => void
   onHide: () => void
 }) {
   const {
@@ -400,6 +358,8 @@ function ModuleCard({
       withBorder
       radius="md"
       p="md"
+      className={classes.card}
+      data-size={size}
       style={{
         gridColumn: `span ${span}`,
         transform: CSS.Translate.toString(transform),
@@ -427,30 +387,21 @@ function ModuleCard({
             {def.title}
           </Text>
         </Group>
-        {def.action && (
-          <Button
-            component={Link}
-            to={def.action.to}
-            size="compact-xs"
-            variant="light"
-            rightSection={<IconArrowRight size={12} />}
-          >
-            {def.action.label}
-          </Button>
-        )}
         {resizable && (
-          <Tooltip label={`${SIZE_NAMES[size]}. Click for ${SIZE_NAMES[NEXT[size]].toLowerCase()}`}>
-            <Button
-              size="compact-xs"
-              variant="default"
-              w={26}
-              px={0}
-              onClick={onSize}
-              aria-label={`${def.title} size: ${SIZE_NAMES[size]}. Change size`}
-            >
-              {size.toUpperCase()}
-            </Button>
-          </Tooltip>
+          <SegmentedControl
+            size="xs"
+            value={size}
+            onChange={(value) => onSize(value as Size)}
+            data={(['s', 'm', 'l'] as Size[]).map((value) => ({
+              value,
+              label: (
+                <Tooltip label={SIZE_NAMES[value]} openDelay={400}>
+                  <span>{value.toUpperCase()}</span>
+                </Tooltip>
+              ),
+            }))}
+            aria-label={`${def.title} size`}
+          />
         )}
         <Tooltip label="Hide (bring it back from Customize)">
           <ActionIcon
@@ -464,7 +415,20 @@ function ModuleCard({
           </ActionIcon>
         </Tooltip>
       </Group>
-      {def.render(data, ROWS[size])}
+      <div className={classes.body}>{def.render(data, size === 'l' ? ROWS_LARGE : ROWS)}</div>
+      {def.action && (
+        <Group justify="flex-end" mt="xs">
+          <Button
+            component={Link}
+            to={def.action.to}
+            size="compact-xs"
+            variant="light"
+            rightSection={<IconArrowRight size={12} />}
+          >
+            {def.action.label}
+          </Button>
+        </Group>
+      )}
     </Card>
   )
 }
@@ -486,9 +450,6 @@ function Customize({
         </Button>
       </Popover.Target>
       <Popover.Dropdown>
-        <Text size="xs" c="dimmed" mb="xs">
-          Show or hide cards. Drag a card by its title to move it.
-        </Text>
         <Stack gap={8}>
           {MODULES.map((def) => {
             const Icon = def.icon
@@ -513,7 +474,7 @@ function Customize({
             )
           })}
         </Stack>
-        <Button variant="subtle" color="gray" size="xs" mt="sm" onClick={() => setLayout(DEFAULT)}>
+        <Button variant="default" size="xs" mt="md" fullWidth onClick={() => setLayout(DEFAULT)}>
           Reset to default
         </Button>
       </Popover.Dropdown>
@@ -591,8 +552,8 @@ export function Dashboard() {
                   span={span(p.size)}
                   resizable={wide}
                   data={data}
-                  onSize={() =>
-                    setLayout(layout.map((q) => (q.id === p.id ? { ...q, size: NEXT[q.size] } : q)))
+                  onSize={(size) =>
+                    setLayout(layout.map((q) => (q.id === p.id ? { ...q, size } : q)))
                   }
                   onHide={() => setLayout(layout.filter((q) => q.id !== p.id))}
                 />
