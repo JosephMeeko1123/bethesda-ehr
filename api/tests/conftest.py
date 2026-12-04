@@ -11,12 +11,15 @@ with admin.connect() as conn:
 admin.dispose()
 os.environ["DATABASE_URL"] = test_url.render_as_string(hide_password=False)
 
+from types import SimpleNamespace  # noqa: E402
+
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app import ai  # noqa: E402
 from app.db import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -34,3 +37,39 @@ def client():
         app.dependency_overrides.clear()
         session.close()
         transaction.rollback()
+
+
+class FakeClaude:
+    """Stands in for the Anthropic client: records prompts and replies with `reply`."""
+
+    prompts: list[str] = []
+    reply: str | Exception = ""
+    stop_reason = "end_turn"
+
+    def __init__(self, **_):
+        self.messages = self
+
+    def create(self, **request):
+        FakeClaude.prompts.append(request["messages"][0]["content"])
+        if isinstance(FakeClaude.reply, Exception):
+            raise FakeClaude.reply
+        return SimpleNamespace(
+            content=[SimpleNamespace(type="text", text=FakeClaude.reply)],
+            stop_reason=FakeClaude.stop_reason,
+        )
+
+
+@pytest.fixture
+def claude(monkeypatch):
+    """A fake Claude with a key set. The default reply is a valid three-part chart summary."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(ai, "Anthropic", FakeClaude)
+    ai._cache.clear()
+    FakeClaude.prompts = []
+    FakeClaude.reply = (
+        "Snapshot: 75-year-old female, active.\n"
+        "Recent course: Swelling reduced on Nov 30, 2026.\n"
+        "Follow-up: Nephrology next week."
+    )
+    FakeClaude.stop_reason = "end_turn"
+    return FakeClaude

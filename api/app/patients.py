@@ -67,8 +67,11 @@ def list_patients(
     if status_:
         query = query.where(Patient.status == status_)
 
-    direction = "desc" if order == Order.DESC else "asc"
-    ordering = [getattr(col, direction)().nulls_last() for col in SORT_COLUMNS[sort]]
+    # "Never visited" sorts as the earliest last visit: first going up, last going down.
+    if order == Order.DESC:
+        ordering = [col.desc().nulls_last() for col in SORT_COLUMNS[sort]]
+    else:
+        ordering = [col.asc().nulls_first() for col in SORT_COLUMNS[sort]]
 
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     patients = db.scalars(

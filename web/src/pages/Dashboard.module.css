@@ -1,0 +1,8 @@
+.row {
+  border-radius: var(--mantine-radius-md);
+}
+
+.row:hover,
+.row:focus-visible {
+  background: var(--mantine-color-gray-0);
+}

@@ -21,8 +21,14 @@ import {
 } from '@mantine/core'
 import {
   IconAlertTriangle,
+  IconCalendar,
+  IconCalendarCheck,
   IconCheck,
+  IconDroplet,
   IconHelpCircle,
+  IconMail,
+  IconMapPin,
+  IconPhone,
   IconPlus,
   IconStethoscope,
   IconUser,
@@ -58,11 +64,16 @@ const LABEL = {
     marginBottom: 2,
   },
 }
-/** Reading: the same box with no border or fill, not focusable. */
+/** Reading: the same box, faintly filled and not focusable. Editing makes it white and outlined. */
 const READING = {
   ...LABEL,
-  input: { borderColor: 'transparent', backgroundColor: 'transparent', cursor: 'default' },
+  input: {
+    borderColor: 'var(--mantine-color-gray-1)',
+    backgroundColor: 'var(--mantine-color-gray-0)',
+    cursor: 'default',
+  },
 }
+const ICON = { size: 16, stroke: 1.5, color: 'var(--mantine-color-gray-5)' }
 
 /** Footer row: secondary action and message on the left, main actions on the right. */
 export function ChartFooter({ left, right }: { left: ReactNode; right: ReactNode }) {
@@ -89,6 +100,7 @@ function TextField({
   label,
   shown,
   editor,
+  leftSection,
   ...input
 }: {
   field: Field
@@ -101,6 +113,7 @@ function TextField({
       id={`patient-${field}`}
       label={label}
       styles={LABEL}
+      leftSection={leftSection}
       {...input}
       {...editor.getInputProps(field)}
     />
@@ -108,6 +121,7 @@ function TextField({
     <TextInput
       label={label}
       styles={READING}
+      leftSection={leftSection}
       readOnly
       tabIndex={-1}
       value={shown ?? ''}
@@ -122,6 +136,7 @@ function ChoiceField({
   label,
   shown,
   editor,
+  leftSection,
   ...select
 }: {
   field: Field
@@ -134,6 +149,7 @@ function ChoiceField({
       id={`patient-${field}`}
       label={label}
       styles={LABEL}
+      leftSection={leftSection}
       {...editor.getInputProps(field)}
       {...select}
     />
@@ -141,6 +157,7 @@ function ChoiceField({
     <TextInput
       label={label}
       styles={READING}
+      leftSection={leftSection}
       readOnly
       tabIndex={-1}
       value={shown ?? ''}
@@ -173,6 +190,7 @@ function DateField({
   min,
   max,
   clearable,
+  leftSection,
 }: {
   field: 'dob' | 'last_visit'
   label: string
@@ -181,6 +199,7 @@ function DateField({
   min?: string
   max: string
   clearable?: boolean
+  leftSection?: ReactNode
 }) {
   const value = editor?.values[field] ?? ''
   const saved = editor?.getInitialValues()[field] ?? ''
@@ -193,6 +212,7 @@ function DateField({
       label={label}
       styles={LABEL}
       valueFormat="MMM D, YYYY"
+      leftSection={leftSection}
       dateParser={parseTyped}
       placeholder="Mar 14, 1951"
       minDate={min}
@@ -214,6 +234,7 @@ function DateField({
     <TextInput
       label={label}
       styles={READING}
+      leftSection={leftSection}
       readOnly
       tabIndex={-1}
       value={shown}
@@ -272,7 +293,7 @@ export function ChartTitle({
   return (
     <Group gap="sm" wrap="nowrap" align="center">
       {id ? (
-        <PatientAvatar id={id} name={name} size={48} zoomable onZoom={onZoom} />
+        <PatientAvatar id={id} sex={values.sex} name={name} size={48} zoomable onZoom={onZoom} />
       ) : (
         <ThemeIcon size={48} radius="xl" variant="light" aria-hidden>
           <IconUser size={24} />
@@ -532,6 +553,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <DateField
         field="dob"
+        leftSection={<IconCalendar {...ICON} />}
         label="Date of birth"
         shown={values.dob && formatDate(values.dob)}
         editor={form}
@@ -559,6 +581,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <ChoiceField
         field="blood_type"
+        leftSection={<IconDroplet {...ICON} />}
         label="Blood type"
         shown={values.blood_type ?? 'Unknown'}
         allowDeselect={false}
@@ -568,6 +591,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <TextField
         field="phone"
+        leftSection={<IconPhone {...ICON} />}
         label="Phone"
         shown={values.phone}
         editor={form}
@@ -576,6 +600,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <TextField
         field="email"
+        leftSection={<IconMail {...ICON} />}
         label="Email"
         shown={values.email}
         editor={form}
@@ -584,6 +609,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <DateField
         field="last_visit"
+        leftSection={<IconCalendarCheck {...ICON} />}
         label="Last visit"
         shown={values.last_visit ? formatDate(values.last_visit) : 'No visits yet'}
         editor={form}
@@ -592,6 +618,7 @@ export function PatientFields({ values, form }: Section) {
       />
       <TextField
         field="address_line"
+        leftSection={<IconMapPin {...ICON} />}
         label="Street"
         shown={values.address_line}
         editor={form}

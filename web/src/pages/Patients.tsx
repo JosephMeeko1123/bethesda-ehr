@@ -240,7 +240,7 @@ function Row({ p, words, onOpen }: { p: PatientRow; words: string[]; onOpen: () 
     >
       <Table.Td>
         <Group gap="sm" wrap="nowrap" align="flex-start">
-          <PatientAvatar id={p.id} name={`${p.first_name} ${p.last_name}`} size={36} />
+          <PatientAvatar id={p.id} sex={p.sex} name={`${p.first_name} ${p.last_name}`} size={36} />
           <div>
             <Text fw={600} c="bethesda.9">
               {hl(`${p.last_name}, ${p.first_name}`)}

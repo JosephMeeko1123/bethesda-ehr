@@ -15,6 +15,7 @@ import {
 } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
 import {
+  IconAlertTriangle,
   IconArchive,
   IconHelpCircle,
   IconId,
@@ -78,7 +79,7 @@ function ChartTabs({
         <Tabs.Tab
           value="overview"
           leftSection={<IconId size={16} />}
-          rightSection={!editing && <Shortcut keys={['O']} />}
+          rightSection={<Shortcut keys={['O']} />}
         >
           Overview
         </Tabs.Tab>
@@ -90,7 +91,7 @@ function ChartTabs({
               <Badge size="xs" variant="light" circle>
                 {notes?.length ?? '·'}
               </Badge>
-              {!editing && <Shortcut keys={['N']} />}
+              <Shortcut keys={['N']} />
             </Group>
           }
           disabled={editing}
@@ -100,16 +101,11 @@ function ChartTabs({
         <Tabs.Tab
           value="summary"
           leftSection={<IconSparkles size={16} />}
-          rightSection={!editing && <Shortcut keys={['S']} />}
+          rightSection={<Shortcut keys={['S']} />}
           disabled={editing}
         >
           Summary
         </Tabs.Tab>
-        {editing && (
-          <Text size="xs" c="dimmed" ml="auto" style={{ alignSelf: 'center' }}>
-            Save or cancel to use Notes and Summary
-          </Text>
-        )}
       </Tabs.List>
       <Tabs.Panel value="overview" pt="lg">
         {editor}
@@ -138,7 +134,7 @@ function ViewFooter({ patient, onEdit }: { patient: Patient; onEdit: () => void 
     ? 'That didn’t go through. Check the connection and try again.'
     : patient.archived_at
       ? `Archived ${formatInstantDate(patient.archived_at)}. Hidden from the list; chart and notes are kept.`
-      : `Archive ${patient.first_name}? Hidden from the list; can be restored.`
+      : `Archive ${patient.first_name}? The chart leaves the list until it's restored.`
   const note = (
     <Text size="xs" c={failed ? 'heart.8' : 'dimmed'}>
       {message}
@@ -172,13 +168,19 @@ function ViewFooter({ patient, onEdit }: { patient: Patient; onEdit: () => void 
       left={
         confirming ? (
           <>
-            {note}
+            <Group gap={6} wrap="nowrap">
+              <IconAlertTriangle size={16} color="var(--mantine-color-heart-7)" />
+              <Text size="xs" c="heart.8" fw={500}>
+                {message}
+              </Text>
+            </Group>
             <Button size="xs" variant="default" onClick={() => setConfirming(false)}>
               Keep
             </Button>
             <Button
               size="xs"
-              color="dark"
+              color="heart"
+              leftSection={<IconArchive size={14} />}
               loading={archive.isPending}
               onClick={() =>
                 archive.mutate(undefined, {
@@ -236,7 +238,6 @@ export function PatientDetail() {
       size="xl"
       fullScreen={mobile}
       radius="md"
-      withCloseButton={!editing}
       title={
         data && values ? (
           <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -257,7 +258,13 @@ export function PatientDetail() {
         )
       }
       styles={{ header: { alignItems: 'flex-start' }, title: { flex: 1 } }}
-      closeButtonProps={{ 'aria-label': 'Close patient chart', title: 'Close (Esc)' }}
+      // While editing, Close is hidden but keeps its space, so the header doesn't reflow.
+      closeButtonProps={{
+        'aria-label': 'Close patient chart',
+        title: 'Close (Esc)',
+        disabled: editing,
+        style: editing ? { visibility: 'hidden' } : undefined,
+      }}
       closeOnEscape={!editing && !covered}
       closeOnClickOutside={!editing}
     >

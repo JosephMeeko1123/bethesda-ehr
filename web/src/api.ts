@@ -51,7 +51,47 @@ export interface Summary {
   narrative: string
   source: 'ai' | 'template'
   model: string | null
-  fallback_reason: 'no_key' | 'unavailable' | null
+  fallback_reason: 'no_key' | 'unavailable' | 'incomplete' | null
+}
+
+export interface PatientBrief {
+  id: number
+  first_name: string
+  last_name: string
+  sex: Sex | null
+  status: Status
+  last_visit: string | null
+}
+
+export interface Tally {
+  label: string
+  count: number
+}
+
+export interface Profile {
+  total: number
+  ages: Tally[]
+  sexes: Tally[]
+  blood_types: Tally[]
+  allergies: Tally[]
+  conditions: Tally[]
+  places: { city: string; state: string | null; count: number }[]
+}
+
+export interface Briefing {
+  text: string
+  source: 'ai' | 'template'
+  model: string | null
+  fallback_reason: 'no_key' | 'unavailable' | 'incomplete' | null
+}
+
+export interface DashboardData {
+  counts: Record<Status | 'archived', number>
+  recent_notes: { note: Note; patient: PatientBrief }[]
+  due_count: number
+  due: PatientBrief[]
+  profile: Profile
+  generated_at: string
 }
 
 export interface Page<T> {
@@ -120,6 +160,21 @@ export function useNotes(patientId: number, includeArchived = false) {
   })
 }
 
+export function useDashboard() {
+  return useQuery({
+    queryKey: ['dashboard'],
+    queryFn: ({ signal }) => request<DashboardData>('/dashboard', { signal }),
+  })
+}
+
+export function useBriefing() {
+  return useQuery({
+    queryKey: ['briefing'],
+    queryFn: ({ signal }) => request<Briefing>('/dashboard/briefing', { signal }),
+    staleTime: Infinity, // refetched when patients or notes change (see the mutations below)
+  })
+}
+
 export function useSummary(patientId: number) {
   return useQuery({
     queryKey: ['summary', patientId],
@@ -136,6 +191,8 @@ function useNoteMutation<T>(patientId: number, mutationFn: (input: T) => Promise
       Promise.all([
         client.invalidateQueries({ queryKey: ['notes', patientId] }),
         client.invalidateQueries({ queryKey: ['summary', patientId] }),
+        client.invalidateQueries({ queryKey: ['dashboard'] }),
+        client.invalidateQueries({ queryKey: ['briefing'] }),
         client.invalidateQueries({ queryKey: ['patients'] }),
       ]),
   })
@@ -172,7 +229,10 @@ function usePatientMutation<T>(mutationFn: (input: T) => Promise<Patient | void>
     mutationFn,
     onSuccess: () =>
       client.invalidateQueries({
-        predicate: (q) => ['patients', 'patient', 'summary'].includes(q.queryKey[0] as string),
+        predicate: (q) =>
+          ['patients', 'patient', 'summary', 'dashboard', 'briefing'].includes(
+            q.queryKey[0] as string,
+          ),
       }),
   })
 }

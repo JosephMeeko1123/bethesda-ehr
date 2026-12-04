@@ -1,8 +1,8 @@
 """GET /patients/{id}/summary: the chart's key facts plus a short narrative of its notes.
 
 The facts come straight from the database. Claude writes the narrative when ANTHROPIC_API_KEY
-is set (one attempt, 5-second limit); otherwise, or on any failure, a template does, so the
-endpoint always answers. `source` says which one wrote it.
+is set (app/ai.py: one attempt, 10-second limit, shape check); otherwise, or on any failure, a
+template does, so the endpoint always answers. `source` and `fallback_reason` say which and why.
 
 Structured identifiers (name, date of birth, contact details, address) never go to the model.
 Note text, allergies and conditions do, with the patient's name, emails and phone numbers
@@ -10,28 +10,22 @@ masked. That masking is best effort: free text can still mention other identifyi
 """
 
 import json
-import logging
-import os
 import re
 import unicodedata
-from collections import OrderedDict
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from anthropic import Anthropic, AnthropicError
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clinic
+from app import ai, clinic
 from app.clinic import CLINIC_TZ
 from app.db import get_db
 from app.models import BloodType, Note, Patient, Sex, Status
 from app.patients import get_patient
 
-MODEL = os.environ.get("SUMMARY_MODEL", "claude-haiku-5-5")
-TIMEOUT_SECONDS = 10.0
 MAX_NOTES = 20  # the most recent notes are what a summary is for, and this bounds the prompt
 SYSTEM = """You summarize a patient's chart for the clinician about to see them.
 Use only the data in the user message: the patient's facts, allergies, conditions and dated
@@ -62,10 +56,8 @@ FOLLOW_UP = re.compile(
     re.IGNORECASE,
 )
 
-log = logging.getLogger("bethesda.summary")
 router = APIRouter(prefix="/patients/{patient_id}/summary", tags=["summary"])
 DB = Annotated[Session, Depends(get_db)]
-_written: OrderedDict[str, str] = OrderedDict()  # prompt → Claude's narrative, newest last
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[A-Za-z]{2,}")
 PHONE = re.compile(r"(?<![0-9])(?:\+?1[ .-]?)?\(?[0-9]{3}\)?[ .-]?[0-9]{3}[ .-]?[0-9]{4}(?![0-9])")
 
@@ -86,7 +78,8 @@ class Summary(BaseModel):
     narrative: str
     source: Literal["ai", "template"]
     model: str | None
-    fallback_reason: Literal["no_key", "unavailable"] | None  # why the template wrote it
+    # Why the template wrote it: no key, Claude unavailable, or Claude's reply rejected.
+    fallback_reason: Literal["no_key", "unavailable", "incomplete"] | None
 
 
 def age(dob: date, today: date) -> int:
@@ -151,36 +144,6 @@ def template_narrative(patient: Patient, years: int, notes: list[Note]) -> str:
     return f"{snapshot}\nRecent course: {span}{recent}\nFollow-up: {follow}"
 
 
-def ai_narrative(prompt: str) -> tuple[str | None, str | None]:
-    """Claude's narrative and None, or None and why not ("no_key" or "unavailable")."""
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
-        return None, "no_key"
-    if prompt in _written:
-        _written.move_to_end(prompt)
-        return _written[prompt], None
-    try:
-        client = Anthropic(api_key=key, timeout=TIMEOUT_SECONDS, max_retries=0)
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=1000,
-            system=SYSTEM,
-            messages=[{"role": "user", "content": prompt}],
-        )
-    except AnthropicError as error:
-        log.warning("Summary used the template: %s", type(error).__name__)  # no patient data
-        return None, "unavailable"
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
-    if response.stop_reason != "end_turn" or not SECTIONS.fullmatch(text):
-        # Cut off, empty or not in the three-part shape: never shown or cached as Claude's.
-        log.warning("Summary used the template: incomplete reply (%s)", response.stop_reason)
-        return None, "unavailable"
-    _written[prompt] = text
-    while len(_written) > 256:
-        _written.popitem(last=False)
-    return text, None
-
-
 @router.get("", response_model=Summary)
 def patient_summary(patient_id: int, db: DB):
     patient: Patient = get_patient(patient_id, db)
@@ -218,7 +181,7 @@ def patient_summary(patient_id: int, db: DB):
         default=str,
         ensure_ascii=False,
     )
-    narrative, fallback_reason = ai_narrative(prompt)
+    narrative, fallback_reason = ai.ask(SYSTEM, prompt, SECTIONS, max_tokens=1000)
     return Summary(
         patient_id=patient.id,
         name=f"{patient.first_name} {patient.last_name}",
@@ -228,6 +191,6 @@ def patient_summary(patient_id: int, db: DB):
         last_note_at=notes[0].taken_at if notes else None,
         narrative=narrative or template_narrative(patient, facts["age"], notes),
         source="ai" if narrative else "template",
-        model=MODEL if narrative else None,
+        model=ai.MODEL if narrative else None,
         fallback_reason=fallback_reason,
     )

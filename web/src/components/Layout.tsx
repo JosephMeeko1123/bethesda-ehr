@@ -10,21 +10,32 @@ import {
   Text,
   Tooltip,
 } from '@mantine/core'
-import { useDisclosure, useWindowEvent } from '@mantine/hooks'
-import { IconHelpCircle, IconPlus } from '@tabler/icons-react'
+import { useDisclosure, useLocalStorage, useMediaQuery, useWindowEvent } from '@mantine/hooks'
+import {
+  IconHelpCircle,
+  IconLayoutDashboard,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconPlus,
+  IconUsers,
+} from '@tabler/icons-react'
 import { HelpContext } from '../help'
 import { Link, NavLink as RouterLink, Outlet, useLocation } from 'react-router'
 import { HelpModal } from './HelpModal'
 import { SearchBox } from './SearchBox'
 
 const links = [
-  { to: '/', label: 'Dashboard' },
-  { to: '/patients', label: 'Patients' },
+  { to: '/', label: 'Dashboard', icon: IconLayoutDashboard },
+  { to: '/patients', label: 'Patients', icon: IconUsers },
 ]
 
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure()
   const [helpOpened, help] = useDisclosure()
+  // Desktop only: the sidebar folds to an icon rail, and this browser remembers the choice.
+  const [mini, setMini] = useLocalStorage({ key: 'bethesda.sidebar-mini', defaultValue: false })
+  const desktop = useMediaQuery('(min-width: 48em)')
+  const rail = mini && desktop
   useWindowEvent('keydown', (event) => {
     const typing =
       event.target instanceof HTMLElement && event.target.closest('input, textarea, select')
@@ -35,7 +46,11 @@ export function Layout() {
   return (
     <AppShell
       header={{ height: 64 }}
-      navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      navbar={{
+        width: { base: 220, sm: mini ? 68 : 220 },
+        breakpoint: 'sm',
+        collapsed: { mobile: !opened },
+      }}
       padding="lg"
     >
       <AppShell.Header>
@@ -96,18 +111,45 @@ export function Layout() {
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="sm">
-        {links.map((link) => (
+      {/* inert while the phone drawer is closed, so its links aren't offscreen Tab stops */}
+      <AppShell.Navbar p="sm" inert={!desktop && !opened}>
+        <Stack gap={2} style={{ flex: 1 }}>
+          {links.map(({ to, label, icon: Icon }) => (
+            <Tooltip key={to} label={label} position="right" disabled={!rail}>
+              <NavLink
+                component={RouterLink}
+                to={to}
+                label={rail ? undefined : label}
+                aria-label={label}
+                leftSection={<Icon size={20} stroke={1.6} />}
+                active={to === '/' ? pathname === '/' : pathname.startsWith(to)}
+                onClick={close}
+                fw={500}
+                h={40} // same height with or without a label, so nothing moves on collapse
+                style={{ borderRadius: 8 }}
+              />
+            </Tooltip>
+          ))}
+        </Stack>
+        <Tooltip label={rail ? 'Expand sidebar' : 'Collapse sidebar'} position="right">
           <NavLink
-            key={link.to}
-            component={RouterLink}
-            to={link.to}
-            label={link.label}
-            active={link.to === '/' ? pathname === '/' : pathname.startsWith(link.to)}
-            onClick={close}
-            fw={500}
+            component="button"
+            visibleFrom="sm"
+            label={rail ? undefined : 'Collapse'}
+            aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+            leftSection={
+              rail ? (
+                <IconLayoutSidebarLeftExpand size={20} stroke={1.6} />
+              ) : (
+                <IconLayoutSidebarLeftCollapse size={20} stroke={1.6} />
+              )
+            }
+            onClick={() => setMini(!mini)}
+            c="dimmed"
+            h={40} // same height with or without a label, so nothing moves on collapse
+            style={{ borderRadius: 8 }}
           />
-        ))}
+        </Tooltip>
       </AppShell.Navbar>
 
       <AppShell.Main bg="#f4f7fc">

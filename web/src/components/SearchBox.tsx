@@ -54,10 +54,16 @@ export function SearchBox() {
     search(text.trim())
   }
 
-  useHotkeys([['/', () => input.current?.focus()]])
+  // Not while a dialog (a patient chart, Help) is open: search sits behind it, and typing
+  // there would navigate away from an unsaved chart.
+  const focusSearch = () => !document.querySelector('[role="dialog"]') && input.current?.focus()
+  useHotkeys([
+    ['/', focusSearch],
+    ['mod+K', focusSearch],
+  ])
 
   return (
-    <Tooltip label="Search patients (press /)" openDelay={600} position="bottom-start">
+    <Tooltip label="Search patients (/ or ⌘/Ctrl K)" openDelay={600} position="bottom-start">
       <TextInput
         ref={input}
         value={value}

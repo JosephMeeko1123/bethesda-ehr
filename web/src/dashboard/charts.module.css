@@ -1,0 +1,42 @@
+.row {
+  border-radius: var(--mantine-radius-sm);
+  padding: 2px 4px;
+  margin: 0 -4px;
+}
+
+.row:hover {
+  background: var(--mantine-color-gray-0);
+}
+
+.track {
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bar {
+  border-radius: 999px;
+  transition: width 300ms ease;
+}
+
+.column {
+  border-radius: 4px 4px 0 0;
+  transition: height 300ms ease;
+}
+
+.segment {
+  border-radius: 3px;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.map {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.map a:hover circle {
+  fill-opacity: 1;
+}

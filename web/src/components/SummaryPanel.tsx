@@ -10,12 +10,20 @@ import {
   Text,
   Tooltip,
 } from '@mantine/core'
-import { IconSparkles } from '@tabler/icons-react'
+import { IconAlertTriangle, IconSparkles } from '@tabler/icons-react'
+import { useState } from 'react'
 import { useSummary } from '../api'
 
 /** The generated summary. It refreshes on its own whenever a note or the chart changes. */
+const FALLBACK = {
+  no_key: 'No Anthropic key is set, so a template wrote this.',
+  unavailable: 'Claude didn’t answer in time, so a template wrote this.',
+  incomplete: 'Claude’s reply was cut off or incomplete, so a template wrote this.',
+}
+
 export function SummaryPanel({ patientId }: { patientId: number }) {
   const { data, isPending, isError, isFetching, refetch } = useSummary(patientId)
+  const [retried, setRetried] = useState(false)
 
   if (isPending)
     return (
@@ -38,6 +46,7 @@ export function SummaryPanel({ patientId }: { patientId: number }) {
     )
 
   const ai = data.source === 'ai'
+  const retryable = data.fallback_reason === 'unavailable' || data.fallback_reason === 'incomplete'
   const plural = (n: number) => (n === 1 ? '1 note' : `${n} notes`)
   return (
     <Stack gap="xs">
@@ -68,9 +77,7 @@ export function SummaryPanel({ patientId }: { patientId: number }) {
             label={
               ai
                 ? `Written by ${data.model}. AI can get details wrong.`
-                : data.fallback_reason === 'no_key'
-                  ? 'No Anthropic key is set, so a template wrote this.'
-                  : 'Claude didn’t answer in time, so a template wrote this. Try again later.'
+                : FALLBACK[data.fallback_reason ?? 'no_key']
             }
             multiline
             w={260}
@@ -91,20 +98,37 @@ export function SummaryPanel({ patientId }: { patientId: number }) {
               : `From ${plural(data.note_count)}`}
           </Text>
         </Group>
-        {isFetching ? (
-          <Loader size={14} />
-        ) : (
-          data.fallback_reason === 'unavailable' && (
-            <Button size="compact-xs" variant="default" onClick={() => refetch()}>
-              Try Claude again
-            </Button>
-          )
+        {retryable && (
+          <Button
+            size="compact-xs"
+            variant="default"
+            loading={isFetching}
+            onClick={() => {
+              setRetried(true)
+              refetch()
+            }}
+          >
+            Try Claude again
+          </Button>
         )}
+        {!retryable && isFetching && <Loader size={14} />}
       </Group>
-      {ai && (
+      {retryable && retried && !isFetching && (
         <Text size="xs" c="dimmed">
-          AI can get details wrong. Check the notes before acting on it.
+          Tried again. {FALLBACK[data.fallback_reason!]}
         </Text>
+      )}
+      {ai && (
+        <Group gap={6} wrap="nowrap" px={10} py={6} bg="yellow.0" style={{ borderRadius: 8 }}>
+          <IconAlertTriangle
+            size={14}
+            color="var(--mantine-color-yellow-8)"
+            style={{ flexShrink: 0 }}
+          />
+          <Text size="xs" c="yellow.9">
+            AI can get details wrong. Check the notes before acting on it.
+          </Text>
+        </Group>
       )}
     </Stack>
   )

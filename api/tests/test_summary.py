@@ -1,10 +1,9 @@
 import unicodedata
-from types import SimpleNamespace
 
 import pytest
 from anthropic import APITimeoutError
 
-from app import summary
+from app import ai
 
 REPLY = (
     "Snapshot: 75-year-old female, active.\n"
@@ -15,37 +14,6 @@ REPLY = (
 
 def ellison_id(client):
     return client.get("/patients", params={"q": "Ellison, Margaret"}).json()["items"][0]["id"]
-
-
-class FakeClaude:
-    """Stands in for the Anthropic client: records prompts and replies with `reply`."""
-
-    prompts: list[str] = []
-    reply: str | Exception = REPLY
-    stop_reason = "end_turn"
-
-    def __init__(self, **_):
-        self.messages = self
-
-    def create(self, **request):
-        FakeClaude.prompts.append(request["messages"][0]["content"])
-        if isinstance(FakeClaude.reply, Exception):
-            raise FakeClaude.reply
-        return SimpleNamespace(
-            content=[SimpleNamespace(type="text", text=FakeClaude.reply)],
-            stop_reason=FakeClaude.stop_reason,
-        )
-
-
-@pytest.fixture
-def claude(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setattr(summary, "Anthropic", FakeClaude)
-    summary._written.clear()
-    FakeClaude.prompts = []
-    FakeClaude.reply = REPLY
-    FakeClaude.stop_reason = "end_turn"
-    return FakeClaude
 
 
 def test_without_a_key_the_template_writes_the_summary(client, monkeypatch):
@@ -65,7 +33,7 @@ def test_without_a_key_the_template_writes_the_summary(client, monkeypatch):
 def test_claude_writes_the_narrative_from_clinical_facts_only(client, claude):
     body = client.get(f"/patients/{ellison_id(client)}/summary").json()
     assert (body["source"], body["narrative"]) == ("ai", REPLY)
-    assert body["model"] == summary.MODEL
+    assert body["model"] == ai.MODEL
     assert body["notes_sent"] == 5
     (prompt,) = claude.prompts
     for private in ("Margaret", "Ellison", "1951", "555", "@", "Elm St", "97355"):
@@ -103,18 +71,21 @@ def test_masking_matches_names_however_accents_are_encoded(client, claude):
 
 
 @pytest.mark.parametrize(
-    "reply",
+    ("reply", "reason"),
     [
-        APITimeoutError(request=None),
-        "   ",
-        "Snapshot: 75-year-old female.\nRecent course: Weight down 3 l",
-        "Snapshot: Active.\nRecent course: A test was scheduled.\nFollow-up: Spirometry on De",
+        (APITimeoutError(request=None), "unavailable"),
+        ("   ", "incomplete"),
+        ("Snapshot: 75-year-old female.\nRecent course: Weight down 3 l", "incomplete"),
+        (
+            "Snapshot: Active.\nRecent course: A test was scheduled.\nFollow-up: Spirometry on De",
+            "incomplete",
+        ),
     ],
 )
-def test_failures_and_empty_replies_fall_back_to_the_template(client, claude, reply):
+def test_failures_and_empty_replies_fall_back_to_the_template(client, claude, reply, reason):
     claude.reply = reply
     body = client.get(f"/patients/{ellison_id(client)}/summary").json()
-    assert (body["source"], body["fallback_reason"]) == ("template", "unavailable")
+    assert (body["source"], body["fallback_reason"]) == ("template", reason)
     assert body["narrative"].startswith("Snapshot: ")
 
 
@@ -156,3 +127,13 @@ def test_lone_names_that_are_words_or_months_stay_readable(client, claude):
     client.post(f"/patients/{pid}/notes", json={"body": body})
     client.get(f"/patients/{pid}/summary")
     assert "[name]: blood test was completed today. Next visit May 14, 2027." in claude.prompts[-1]
+
+
+def test_harmless_formatting_in_replies_is_tidied(client, claude):
+    claude.reply = (
+        "**Snapshot:** 75-year-old female.\n\n- Recent course: Swelling reduced.\n\n"
+        "Follow-up: Nephrology next week."
+    )
+    body = client.get(f"/patients/{ellison_id(client)}/summary").json()
+    assert body["source"] == "ai"
+    assert body["narrative"].split("\n")[1] == "Recent course: Swelling reduced."

@@ -90,6 +90,16 @@ def test_sort_by_last_visit_desc_puts_never_seen_last(client):
     assert visits[: len(seen)] == seen
 
 
+def test_sort_by_last_visit_asc_puts_never_seen_first(client):
+    items = client.get(
+        "/patients", params={"sort": "last_visit", "order": "asc", "page_size": 100}
+    ).json()["items"]
+    visits = [p["last_visit"] for p in items]
+    never = visits.count(None)
+    assert never and visits[:never] == [None] * never
+    assert visits[never:] == sorted(visits[never:])
+
+
 def test_unknown_sort_is_rejected(client):
     assert client.get("/patients", params={"sort": "password"}).status_code == 422
 

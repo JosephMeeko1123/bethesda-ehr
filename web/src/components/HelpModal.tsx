@@ -1,7 +1,7 @@
 import { Kbd, List, Modal, Stack, Table, Text, Title } from '@mantine/core'
 
 const SHORTCUTS: [string[], string][] = [
-  [['/'], 'Jump to patient search'],
+  [['/'], 'Jump to patient search (Ctrl K or ⌘ K works too)'],
   [['Esc'], 'Clear the search, or close a patient chart (not while editing)'],
   [['O'], 'Patient chart: Overview tab'],
   [['N'], 'Patient chart: Notes tab, cursor in a new note'],
