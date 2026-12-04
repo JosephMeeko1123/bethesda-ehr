@@ -90,6 +90,8 @@ export interface DashboardData {
   recent_notes: { note: Note; patient: PatientBrief }[]
   due_count: number
   due: PatientBrief[]
+  new_count: number
+  new: PatientBrief[]
   profile: Profile
   generated_at: string
 }

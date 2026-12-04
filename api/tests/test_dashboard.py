@@ -38,6 +38,7 @@ def test_recent_notes_are_newest_first_and_skip_archived(client):
 
 def test_due_counts_active_patients_not_seen_for_a_year(client):
     before = client.get("/dashboard").json()["due_count"]
+    new_before = client.get("/dashboard").json()["new_count"]
     long_ago = str(clinic.today() - timedelta(days=400))
     recent = str(clinic.today() - timedelta(days=364))
     a_year = str(clinic.today() - timedelta(days=365))
@@ -51,8 +52,10 @@ def test_due_counts_active_patients_not_seen_for_a_year(client):
     ]:
         client.post("/patients", json={**base, "last_name": last_name, **extra})
     body = client.get("/dashboard").json()
-    assert body["due_count"] == before + 3  # Never, Old, Year (365 days); not Recent, not Gone
-    assert body["due"][0]["last_visit"] is None  # never seen comes first
+    assert body["due_count"] == before + 2  # Old, Year (365 days); not Never, Recent or Gone
+    assert all(p["last_visit"] for p in body["due"])
+    assert body["new_count"] == new_before + 1
+    assert body["new"][0]["last_name"] == "Never"  # never seen: its own list, newest first
 
 
 def test_due_card_matches_the_first_rows_of_see_all(client):
@@ -135,6 +138,6 @@ def test_empty_practice_briefing_ranks_no_age():
         conditions=[],
         places=[],
     )
-    d = SimpleNamespace(profile=empty, counts={"active": 0}, due_count=0)
+    d = SimpleNamespace(profile=empty, counts={"active": 0}, due_count=0, new_count=0)
     text = briefing_template(d)
     assert "no current patients" in text and "aged" not in text

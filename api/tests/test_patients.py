@@ -90,14 +90,14 @@ def test_sort_by_last_visit_desc_puts_never_seen_last(client):
     assert visits[: len(seen)] == seen
 
 
-def test_sort_by_last_visit_asc_puts_never_seen_first(client):
-    items = client.get(
-        "/patients", params={"sort": "last_visit", "order": "asc", "page_size": 100}
-    ).json()["items"]
-    visits = [p["last_visit"] for p in items]
-    never = visits.count(None)
-    assert never and visits[:never] == [None] * never
-    assert visits[never:] == sorted(visits[never:])
+def test_sort_by_last_visit_asc_puts_never_seen_last(client):
+    visits = []
+    for page in (1, 2):
+        params = {"sort": "last_visit", "order": "asc", "page_size": 100, "page": page}
+        visits += [p["last_visit"] for p in client.get("/patients", params=params).json()["items"]]
+    seen = [v for v in visits if v]
+    assert visits == seen + [None] * (len(visits) - len(seen)) and len(seen) < len(visits)
+    assert seen == sorted(seen)
 
 
 def test_unknown_sort_is_rejected(client):

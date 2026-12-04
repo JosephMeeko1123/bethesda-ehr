@@ -1,8 +1,8 @@
 """The practice at a glance.
 
-GET /dashboard: counts by status, the latest notes, active patients due for a visit (no visit in
-365 days or more), and a profile of current (unarchived) patients: ages, sex, blood types, most
-common allergies and conditions, and where they live.
+GET /dashboard: counts by status, the latest notes, active patients due for a visit (seen, but
+not in 365 days or more), active patients never seen, and a profile of current (unarchived)
+patients: ages, sex, blood types, most common allergies and conditions, and where they live.
 GET /dashboard/briefing: a few sentences about the whole practice, written by Claude from those
 aggregates only (no names or charts), or by a template.
 """
@@ -23,7 +23,7 @@ from app.db import get_db
 from app.models import BloodType, Note, Patient, Sex, Status
 from app.schemas import NoteOut
 
-LIST_SIZE = 6
+LIST_SIZE = 8  # enough rows for the largest card; smaller cards show fewer
 DUE_AFTER = timedelta(days=365)
 TOP = 6
 # The briefing names a condition or allergy only if it is an approved clinical term (see
@@ -105,7 +105,9 @@ class Dashboard(BaseModel):
     counts: dict[str, int]  # active, inactive, deceased (unarchived) and archived
     recent_notes: list[RecentNote]
     due_count: int
-    due: list[PatientBrief]  # never seen first, then longest since a visit
+    due: list[PatientBrief]  # seen before, longest since a visit first
+    new_count: int
+    new: list[PatientBrief]  # active patients never seen here, newest record first
     profile: Profile
     generated_at: datetime
 
@@ -131,13 +133,20 @@ def dashboard(db: DB):
     due_filter = (
         current,
         Patient.status == Status.ACTIVE,
-        (Patient.last_visit.is_(None)) | (Patient.last_visit <= clinic.today() - DUE_AFTER),
+        Patient.last_visit <= clinic.today() - DUE_AFTER,
     )
     due = db.scalars(
         select(Patient)
         .where(*due_filter)
-        # Same order as the patient list sorted by Last visit ↑, so "See all" continues it.
-        .order_by(Patient.last_visit.asc().nulls_first(), Patient.id)
+        # Same order as the patient list sorted by Last visit ↑, so "View all" continues it.
+        .order_by(Patient.last_visit.asc(), Patient.id)
+        .limit(LIST_SIZE)
+    ).all()
+    new_filter = (current, Patient.status == Status.ACTIVE, Patient.last_visit.is_(None))
+    new = db.scalars(
+        select(Patient)
+        .where(*new_filter)
+        .order_by(Patient.created_at.desc(), Patient.id.desc())
         .limit(LIST_SIZE)
     ).all()
 
@@ -146,6 +155,8 @@ def dashboard(db: DB):
         recent_notes=[RecentNote(note=n, patient=p) for n, p in recent],
         due_count=db.scalar(select(func.count()).select_from(Patient).where(*due_filter)),
         due=due,
+        new_count=db.scalar(select(func.count()).select_from(Patient).where(*new_filter)),
+        new=new,
         profile=profile(db),
         generated_at=datetime.now(clinic.CLINIC_TZ),
     )
@@ -217,6 +228,10 @@ def shared(tallies: list[Tally], terms: set[str]) -> list[dict]:
     ]
 
 
+def patients(n: int) -> str:
+    return f"{n} active patient has" if n == 1 else f"{n} active patients have"
+
+
 def briefing_template(d: Dashboard) -> str:
     p = d.profile
     if not p.total:
@@ -227,7 +242,8 @@ def briefing_template(d: Dashboard) -> str:
         f"most often aged {biggest.label}. "
         f"The most common conditions are {top(p.conditions)}; "
         f"the most common allergies are {top(p.allergies)}. "
-        f"{d.due_count} active patients haven't had a visit in a year or more."
+        f"{patients(d.due_count)} not had a visit in a year or more, "
+        f"and {patients(d.new_count)} not been seen yet."
     )
 
 
@@ -254,6 +270,7 @@ def briefing(db: DB):
             MAPPED_TOWNS,
         ),
         "active_patients_due_for_a_visit": d.due_count,
+        "active_patients_never_seen": d.new_count,
         "notes_in_last_30_days": notes_30d,
     }
     text, reason = ai.ask(BRIEFING, json.dumps(facts, ensure_ascii=False), BRIEF_SHAPE, 400)

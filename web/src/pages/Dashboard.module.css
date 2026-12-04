@@ -1,3 +1,11 @@
+/* Each card keeps its own height instead of stretching to the tallest card in its row. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--mantine-spacing-md);
+}
+
 .row {
   border-radius: var(--mantine-radius-md);
 }
@@ -5,4 +13,30 @@
 .row:hover,
 .row:focus-visible {
   background: var(--mantine-color-gray-0);
+}
+
+.handle {
+  cursor: grab;
+  user-select: none;
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* On a desktop the title is a drag handle; on a phone it stays scrollable (cards stack anyway). */
+@media (min-width: 62em) {
+  .handle {
+    touch-action: none;
+  }
+}
+
+.handle:active {
+  cursor: grabbing;
+}
+
+.grip {
+  color: var(--mantine-color-gray-5);
+  flex-shrink: 0;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
 }

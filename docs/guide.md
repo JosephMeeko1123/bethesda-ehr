@@ -8,15 +8,11 @@ Start the app with the [README quick start](../README.md#quick-start). The walkt
 
 ### 1. The dashboard is yours to arrange
 
-The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across unarchived charts, and **Due for a visit**: active patients not seen in 12 months, never-seen first.
+The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across unarchived charts, **Overdue for a visit** (active patients last seen 12 or more months ago) and **New patients** (active patients with no visit yet).
 
-Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, a **map of where patients live**, and **patients by status**. Click a condition or allergy row, a town on the map, or a status to open a patient search or a status filter. The age bars are informational.
+Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, **patients by town**, and **patients by status**. Click a condition, allergy or town row, or a status, to open those patients. The age bars are informational.
 
-![Dashboard charts: conditions, allergies, age bands, a map of towns, and status](screens/dashboard-charts.png)
-
-Click **Customize** (top right) to turn modules on or off by name, make each Small, Medium or Large, and reorder them. Every card's **⋯** menu also resizes or removes it. Your layout stays in this browser.
-
-![The Customize dialog: a switch, icon, size and order control for each module](screens/customize.png)
+Arrange it right on the page: drag a card by its title to move it, click its **S/M/L** button to make it small, medium or large (bigger cards show more rows), and click **×** to hide it. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
 
 ### 2. Find patients by chart fields and notes
 
@@ -157,7 +153,7 @@ Open [Swagger](http://localhost:8080/api/docs) or [ReDoc](http://localhost:8080/
 | POST | `/patients/{id}/notes` | `{body, taken_at?}`; `taken_at` defaults to now and can't be in the future; 409 if the chart is archived or the patient is deceased |
 | DELETE | `/patients/{id}/notes/{note_id}` | **archives** the note; 404 unless it's an active note of that patient; 409 as above |
 | GET | `/patients/{id}/summary` | facts plus a three-part `narrative`; `source` is `ai` or `template`, with a `fallback_reason` when the template wrote it |
-| GET | `/dashboard` | status counts, latest notes, patients due for a visit, and a `profile` (ages, sex, blood types, top allergies and conditions, towns) |
+| GET | `/dashboard` | status counts, latest notes, overdue patients, never-seen patients, and a `profile` (ages, sex, blood types, top allergies and conditions, towns) |
 | GET | `/dashboard/briefing` | a short clinic-wide summary written from counts and reviewed clinical terms only |
 
 ### Search, validation and summaries in detail
@@ -246,7 +242,7 @@ web/
     theme.ts       brand palette
     patientForm.tsx  form state and client-side validation
     components/    Layout, Chart, NotesPanel, SummaryPanel, SearchBox, HelpModal, PatientAvatar
-    dashboard/     dependency-free charts (bars, columns, map)
+    dashboard/     dependency-free charts (bar lists, split bar)
     pages/         Dashboard, Patients, PatientDetail, NewPatient, NotFound
   nginx.conf       serves the build, proxies /api
 docker-compose.yml

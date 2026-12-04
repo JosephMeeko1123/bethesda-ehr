@@ -18,25 +18,10 @@
   transition: width 300ms ease;
 }
 
-.column {
-  border-radius: 4px 4px 0 0;
-  transition: height 300ms ease;
-}
-
 .segment {
   border-radius: 3px;
 }
 
 .number {
   font-variant-numeric: tabular-nums;
-}
-
-.map {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.map a:hover circle {
-  fill-opacity: 1;
 }

@@ -20,12 +20,12 @@ Once the services start, open [Bethesda EHR](http://localhost:8080). The first r
 
 ## Quick demo
 
-1. **Start on the dashboard.** See the clinic briefing, latest notes, and patients due for a visit. Use **Customize** to change which cards appear.
+1. **Start on the dashboard.** See the clinic briefing, latest notes, overdue and new patients, and a few charts. Drag a card by its title to move it, click its **S/M/L** button to resize it, and use **Customize** to show or hide cards.
 2. **Find a patient.** Press `/` and search for `asthma inhaler`. The result shows the highlighted note text that matched.
 3. **Follow the chart.** Open a result, review its allergies and conditions, add a fictional note in **Notes**, then click **Summary**. The narrative covers **Snapshot**, **Recent course**, and **Follow-up**.
 4. **Try validation.** Open **New patient**, enter `R2D2` as the first name, and click **Add patient**. The form shows the error beside the field.
 
-![Bethesda dashboard showing the clinic briefing, latest notes, and patients due for a visit](docs/screens/dashboard.png)
+![Bethesda dashboard showing the clinic briefing, latest notes, overdue and new patients, and charts](docs/screens/dashboard.png)
 
 [Illustrated walkthrough, mobile views, and keyboard shortcuts](docs/guide.md#walkthrough)
 

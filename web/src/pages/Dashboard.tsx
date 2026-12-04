@@ -1,64 +1,77 @@
 import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  arrayMove,
+  rectSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
   ActionIcon,
   Alert,
   Badge,
   Box,
   Button,
   Card,
+  Checkbox,
   Group,
-  Grid,
-  Menu,
-  Modal,
+  Popover,
   Progress,
-  SegmentedControl,
   SimpleGrid,
   Skeleton,
   Stack,
-  Switch,
   Text,
   ThemeIcon,
   Title,
   Tooltip,
   UnstyledButton,
 } from '@mantine/core'
-import { useDisclosure, useLocalStorage } from '@mantine/hooks'
+import { useLocalStorage, useMediaQuery } from '@mantine/hooks'
 import {
   IconAlertTriangle,
-  IconArrowDown,
   IconArrowRight,
-  IconArrowUp,
   IconCalendarDue,
   IconChartBar,
-  IconCheck,
-  IconDots,
   IconDroplet,
   IconGenderBigender,
+  IconGripVertical,
   IconLayoutGrid,
   IconMapPin,
   IconNotes,
   IconSparkles,
   IconStethoscope,
-  IconTrash,
+  IconUserPlus,
   IconUsersGroup,
+  IconX,
 } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useBriefing, useDashboard, type DashboardData, type PatientBrief } from '../api'
 import { PatientAvatar } from '../components/PatientAvatar'
-import { BarList, Columns, PlaceMap, SplitBar } from '../dashboard/charts'
-import { formatDate, formatDateTime, timeAgo } from '../format'
+import { BarList, SplitBar } from '../dashboard/charts'
+import { formatDate, formatInstantDate } from '../format'
 import classes from './Dashboard.module.css'
 
 type Size = 's' | 'm' | 'l'
 type Placed = { id: string; size: Size }
-const SPAN: Record<Size, { base: number; md: number }> = {
-  s: { base: 12, md: 4 },
-  m: { base: 12, md: 6 },
-  l: { base: 12, md: 12 },
-}
+
+// Twelve columns: three small cards, a small and a medium, or one large card fill a row.
+const SPAN: Record<Size, number> = { s: 4, m: 8, l: 12 }
+// Bigger cards show more rows.
+const ROWS: Record<Size, number> = { s: 4, m: 5, l: 8 }
+const NEXT: Record<Size, Size> = { s: 'm', m: 'l', l: 's' }
 const SIZE_NAMES: Record<Size, string> = { s: 'Small', m: 'Medium', l: 'Large' }
 
-// Chart colors: the status hues, stepped so each holds up as a filled bar (validated).
+// Status hues, stepped so each holds up as a filled bar (validated).
 const SEGMENTS = [
   { key: 'active', label: 'Active', color: 'teal.7', to: '/patients?status=active' },
   { key: 'inactive', label: 'Inactive', color: 'yellow.7', to: '/patients?status=inactive' },
@@ -67,81 +80,95 @@ const SEGMENTS = [
 ] as const
 
 const swatch = (color: string) => `var(--mantine-color-${color.replace('.', '-')})`
-const percent = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0)
 const search = (label: string) => `/patients?q=${encodeURIComponent(label)}`
 
 interface ModuleDef {
   id: string
   title: string
   icon: typeof IconNotes
-  about: string
   size: Size
+  hidden?: boolean
   action?: { label: string; to: string }
-  render: (data: DashboardData) => ReactNode
+  render: (data: DashboardData, rows: number) => ReactNode
 }
 
-function PatientLine({ patient, children }: { patient: PatientBrief; children: ReactNode }) {
+function PatientLine({ patient, detail }: { patient: PatientBrief; detail?: ReactNode }) {
   const navigate = useNavigate()
   const name = `${patient.first_name} ${patient.last_name}`
   return (
     <UnstyledButton
       onClick={() => navigate(`/patients/${patient.id}`, { state: { fromList: true } })}
       aria-label={`Open chart for ${name}`}
-      p={6}
+      px={6}
+      py={4}
       className={classes.row}
     >
-      <Group gap="sm" wrap="nowrap" align="flex-start">
-        <PatientAvatar id={patient.id} sex={patient.sex} name={name} size={36} />
-        <Box miw={0}>
-          <Text fw={600} c="bethesda.9" size="sm">
+      <Group gap="sm" wrap="nowrap">
+        <PatientAvatar id={patient.id} sex={patient.sex} name={name} size={28} />
+        <Box miw={0} style={{ flex: 1 }}>
+          <Text fw={600} c="bethesda.9" size="sm" truncate>
             {name}
           </Text>
-          {children}
+          {detail && (
+            <Text size="xs" c="dimmed" truncate>
+              {detail}
+            </Text>
+          )}
         </Box>
       </Group>
     </UnstyledButton>
   )
 }
 
-function StatusChart({ counts }: { counts: DashboardData['counts'] }) {
-  const total = SEGMENTS.reduce((sum, s) => sum + counts[s.key], 0)
+function Empty({ children }: { children: ReactNode }) {
   return (
-    <>
-      <Progress.Root size={14} radius="xl" aria-hidden>
+    <Text c="dimmed" size="sm">
+      {children}
+    </Text>
+  )
+}
+
+function StatusChart({ counts }: { counts: DashboardData['counts'] }) {
+  const total = Math.max(
+    1,
+    SEGMENTS.reduce((sum, s) => sum + counts[s.key], 0),
+  )
+  return (
+    <Stack gap="sm">
+      <Progress.Root size={12} radius="xl" aria-hidden>
         {SEGMENTS.map((s) => (
-          <Tooltip
+          <Progress.Section
             key={s.key}
-            label={`${s.label}: ${counts[s.key]} (${percent(counts[s.key], total)}%)`}
-          >
-            <Progress.Section
-              value={(counts[s.key] / Math.max(total, 1)) * 100}
-              color={s.color}
-              style={{ borderRight: '2px solid var(--mantine-color-body)' }}
-            />
-          </Tooltip>
+            value={(counts[s.key] / total) * 100}
+            color={s.color}
+            style={{ borderRight: '2px solid var(--mantine-color-body)' }}
+          />
         ))}
       </Progress.Root>
-      <SimpleGrid cols={{ base: 2, sm: 4 }} mt="md" spacing="sm">
+      <SimpleGrid cols={2} spacing={4} verticalSpacing={4}>
         {SEGMENTS.map((s) => (
-          <UnstyledButton key={s.key} component={Link} to={s.to} aria-label={`${s.label} patients`}>
-            <Group gap={8} wrap="nowrap" align="flex-start">
-              <Box w={10} h={10} mt={6} bg={swatch(s.color)} style={{ borderRadius: '50%' }} />
-              <div>
-                <Text size="xs" c="dimmed" fw={600} tt="uppercase">
-                  {s.label}
-                </Text>
-                <Text fz={26} fw={800} ff="heading" lh={1.1} c="bethesda.9">
-                  {counts[s.key]}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {percent(counts[s.key], total)}%
-                </Text>
-              </div>
+          <UnstyledButton
+            key={s.key}
+            component={Link}
+            to={s.to}
+            className={classes.row}
+            px={6}
+            py={4}
+            aria-label={`${s.label}: ${counts[s.key]} patients. Show them`}
+          >
+            <Group gap={8} wrap="nowrap">
+              <Box w={10} h={10} bg={swatch(s.color)} style={{ borderRadius: '50%' }} />
+              <Text size="sm" style={{ flex: 1 }}>
+                {s.label}
+              </Text>
+              <Text size="sm" fw={700} className={classes.number}>
+                {counts[s.key]}
+              </Text>
             </Group>
           </UnstyledButton>
         ))}
       </SimpleGrid>
-    </>
+    </Stack>
   )
 }
 
@@ -153,7 +180,7 @@ const BRIEFING_FALLBACK = {
 
 function ClinicBriefing() {
   const { data, isPending, isError, isFetching, refetch } = useBriefing()
-  if (isPending) return <Skeleton h={60} />
+  if (isPending) return <Skeleton h={48} />
   if (isError)
     return (
       <Text size="sm" c="dimmed">
@@ -165,8 +192,8 @@ function ClinicBriefing() {
     )
   const ai = data.source === 'ai'
   return (
-    <Stack gap="xs">
-      <Text size="md" lh={1.6}>
+    <Stack gap={8}>
+      <Text size="md" lh={1.55}>
         {data.text}
       </Text>
       <Group gap="xs">
@@ -188,9 +215,6 @@ function ClinicBriefing() {
             {ai ? 'Written by Claude' : 'Template summary'}
           </Badge>
         </Tooltip>
-        <Text size="xs" c="dimmed">
-          From totals only: no names or charts are sent.
-        </Text>
         {data.fallback_reason && data.fallback_reason !== 'no_key' && (
           <Button
             size="compact-xs"
@@ -211,7 +235,6 @@ const MODULES: ModuleDef[] = [
     id: 'briefing',
     title: 'Clinic briefing',
     icon: IconSparkles,
-    about: 'A few sentences about the whole practice, written by Claude from totals only.',
     size: 'l',
     render: () => <ClinicBriefing />,
   },
@@ -219,60 +242,63 @@ const MODULES: ModuleDef[] = [
     id: 'notes',
     title: 'Latest notes',
     icon: IconNotes,
-    about: 'The newest chart notes across all patients.',
     size: 'm',
-    render: (data) =>
+    render: (data, rows) =>
       data.recent_notes.length ? (
-        <Stack gap={2}>
-          {data.recent_notes.map(({ note, patient }) => (
-            <PatientLine key={note.id} patient={patient}>
-              <Text size="xs" c="dimmed">
-                {formatDateTime(note.taken_at)}
-              </Text>
-              <Text size="sm" lineClamp={2}>
-                {note.body}
-              </Text>
-            </PatientLine>
+        <Stack gap={0}>
+          {data.recent_notes.slice(0, rows).map(({ note, patient }) => (
+            <PatientLine
+              key={note.id}
+              patient={patient}
+              detail={`${formatInstantDate(note.taken_at)} · ${note.body}`}
+            />
           ))}
         </Stack>
       ) : (
-        <Text c="dimmed" size="sm">
-          No notes yet.
-        </Text>
+        <Empty>No notes yet.</Empty>
       ),
   },
   {
     id: 'due',
-    title: 'Due for a visit',
+    title: 'Overdue for a visit',
     icon: IconCalendarDue,
-    about: 'Active patients with no visit in the last 12 months, never-seen first.',
-    size: 'm',
+    size: 's',
     action: { label: 'View all', to: '/patients?status=active&sort=last_visit&order=asc' },
-    render: (data) => (
-      <>
-        <Text size="sm" c="dimmed" mb="xs">
-          {data.due_count} active {data.due_count === 1 ? 'patient has' : 'patients have'} no visit
-          in the last 12 months.
-        </Text>
-        <Stack gap={2}>
-          {data.due.map((patient) => (
-            <PatientLine key={patient.id} patient={patient}>
-              <Text size="xs" c="dimmed">
-                {patient.last_visit
-                  ? `Last visit ${formatDate(patient.last_visit)} · ${timeAgo(patient.last_visit)}`
-                  : 'Never seen here'}
-              </Text>
-            </PatientLine>
+    render: (data, rows) =>
+      data.due.length ? (
+        <Stack gap={0}>
+          {data.due.slice(0, rows).map((patient) => (
+            <PatientLine
+              key={patient.id}
+              patient={patient}
+              detail={`Last visit ${formatDate(patient.last_visit!)}`}
+            />
           ))}
         </Stack>
-      </>
-    ),
+      ) : (
+        <Empty>Everyone has been seen in the last 12 months.</Empty>
+      ),
+  },
+  {
+    id: 'new',
+    title: 'New patients',
+    icon: IconUserPlus,
+    size: 's',
+    render: (data, rows) =>
+      data.new.length ? (
+        <Stack gap={0}>
+          {data.new.slice(0, rows).map((patient) => (
+            <PatientLine key={patient.id} patient={patient} />
+          ))}
+        </Stack>
+      ) : (
+        <Empty>Every active patient has had a first visit.</Empty>
+      ),
   },
   {
     id: 'conditions',
-    title: 'Most common conditions',
+    title: 'Common conditions',
     icon: IconStethoscope,
-    about: 'Conditions recorded most often. Click one to see those patients.',
     size: 's',
     render: (data) => (
       <BarList items={data.profile.conditions} color="bethesda.5" linkTo={(t) => search(t.label)} />
@@ -280,9 +306,8 @@ const MODULES: ModuleDef[] = [
   },
   {
     id: 'allergies',
-    title: 'Most common allergies',
+    title: 'Common allergies',
     icon: IconAlertTriangle,
-    about: 'Allergies recorded most often. Click one to see those patients.',
     size: 's',
     render: (data) => (
       <BarList items={data.profile.allergies} color="heart.6" linkTo={(t) => search(t.label)} />
@@ -292,265 +317,246 @@ const MODULES: ModuleDef[] = [
     id: 'ages',
     title: 'Patients by age',
     icon: IconUsersGroup,
-    about: 'Current patients in age bands.',
     size: 's',
-    render: (data) => <Columns items={data.profile.ages} color="teal.6" />,
+    render: (data) => (
+      <BarList
+        items={data.profile.ages.map((t) => ({ ...t, label: `${t.label} yrs` }))}
+        color="teal.6"
+      />
+    ),
   },
   {
-    id: 'map',
-    title: 'Where patients live',
+    id: 'towns',
+    title: 'Patients by town',
     icon: IconMapPin,
-    about: 'Patients per town, drawn to scale. Click a town to see its patients.',
-    size: 'm',
-    render: (data) => <PlaceMap places={data.profile.places} />,
+    size: 's',
+    render: (data) => (
+      <BarList
+        items={data.profile.places.slice(0, 6).map((p) => ({ label: p.city, count: p.count }))}
+        color="grape.5"
+        linkTo={(t) => search(t.label)}
+      />
+    ),
   },
   {
     id: 'status',
     title: 'Patients by status',
     icon: IconChartBar,
-    about: 'Active, inactive, deceased and archived, with links to each list.',
-    size: 'm',
-    action: { label: 'Open list', to: '/patients' },
+    size: 's',
     render: (data) => <StatusChart counts={data.counts} />,
   },
   {
     id: 'blood',
     title: 'Blood types',
     icon: IconDroplet,
-    about: 'Current patients by blood type.',
     size: 's',
+    hidden: true,
     render: (data) => <BarList items={data.profile.blood_types} color="heart.4" />,
   },
   {
     id: 'sex',
     title: 'Female and male',
     icon: IconGenderBigender,
-    about: 'Current patients by recorded sex.',
     size: 's',
+    hidden: true,
     render: (data) => (
       <SplitBar items={data.profile.sexes} colors={['grape.5', 'bethesda.5', 'gray.4']} />
     ),
   },
 ]
 const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]))
-const DEFAULT: Placed[] = MODULES.filter((m) => !['blood', 'sex'].includes(m.id)).map(
-  ({ id, size }) => ({ id, size }),
-)
+const DEFAULT: Placed[] = MODULES.filter((m) => !m.hidden).map(({ id, size }) => ({ id, size }))
 
 function ModuleCard({
   def,
   size,
+  span,
+  resizable,
   data,
   onSize,
-  onRemove,
+  onHide,
 }: {
   def: ModuleDef
   size: Size
+  span: number
+  resizable: boolean
   data: DashboardData
-  onSize: (size: Size) => void
-  onRemove: () => void
+  onSize: () => void
+  onHide: () => void
 }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: def.id })
   const Icon = def.icon
   return (
-    <Card withBorder radius="md" p="lg" h="100%">
-      <Group justify="space-between" wrap="nowrap" mb="sm">
-        <Group gap={10} wrap="nowrap">
-          <ThemeIcon variant="light" size={30} radius="md">
-            <Icon size={18} />
+    <Card
+      ref={setNodeRef}
+      withBorder
+      radius="md"
+      p="md"
+      style={{
+        gridColumn: `span ${span}`,
+        transform: CSS.Translate.toString(transform),
+        transition,
+        zIndex: isDragging ? 2 : undefined,
+        boxShadow: isDragging ? 'var(--mantine-shadow-lg)' : undefined,
+      }}
+    >
+      <Group justify="space-between" wrap="nowrap" mb="sm" gap={4}>
+        <Group
+          gap={8}
+          wrap="nowrap"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          className={classes.handle}
+          aria-label={`Move ${def.title}`}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          <IconGripVertical size={16} className={classes.grip} aria-hidden />
+          <ThemeIcon variant="light" size={26} radius="md">
+            <Icon size={16} />
           </ThemeIcon>
-          <Title order={4}>{def.title}</Title>
+          <Text component="h3" fw={700} m={0} truncate>
+            {def.title}
+          </Text>
         </Group>
-        <Group gap={4} wrap="nowrap">
-          {def.action && (
+        {def.action && (
+          <Button
+            component={Link}
+            to={def.action.to}
+            size="compact-xs"
+            variant="light"
+            rightSection={<IconArrowRight size={12} />}
+          >
+            {def.action.label}
+          </Button>
+        )}
+        {resizable && (
+          <Tooltip label={`${SIZE_NAMES[size]}. Click for ${SIZE_NAMES[NEXT[size]].toLowerCase()}`}>
             <Button
-              component={Link}
-              to={def.action.to}
-              size="compact-sm"
-              variant="light"
-              rightSection={<IconArrowRight size={14} />}
+              size="compact-xs"
+              variant="default"
+              w={26}
+              px={0}
+              onClick={onSize}
+              aria-label={`${def.title} size: ${SIZE_NAMES[size]}. Change size`}
             >
-              {def.action.label}
+              {size.toUpperCase()}
             </Button>
-          )}
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label={`${def.title} options`}>
-                <IconDots size={18} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Label>Size</Menu.Label>
-              {(['s', 'm', 'l'] as Size[]).map((s) => (
-                <Menu.Item
-                  key={s}
-                  onClick={() => onSize(s)}
-                  rightSection={s === size && <IconCheck size={14} />}
-                >
-                  {SIZE_NAMES[s]}
-                </Menu.Item>
-              ))}
-              <Menu.Divider />
-              <Menu.Item color="heart" leftSection={<IconTrash size={14} />} onClick={onRemove}>
-                Remove from dashboard
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
+          </Tooltip>
+        )}
+        <Tooltip label="Hide (bring it back from Customize)">
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            onClick={onHide}
+            aria-label={`Hide ${def.title}`}
+          >
+            <IconX size={14} />
+          </ActionIcon>
+        </Tooltip>
       </Group>
-      {def.render(data)}
+      {def.render(data, ROWS[size])}
     </Card>
   )
 }
 
-/** Pick modules by name, turn them on or off, size and order them. Saved in this browser. */
+/** Show or hide modules. Size and order are set right on the cards. */
 function Customize({
   layout,
   setLayout,
-  opened,
-  onClose,
 }: {
   layout: Placed[]
   setLayout: (layout: Placed[]) => void
-  opened: boolean
-  onClose: () => void
 }) {
-  const on = new Map(layout.map((p, i) => [p.id, i]))
-  const move = (id: string, step: number) => {
-    const i = on.get(id)!
-    const next = [...layout]
-    const j = Math.min(Math.max(i + step, 0), next.length - 1)
-    ;[next[i], next[j]] = [next[j], next[i]]
-    setLayout(next)
-  }
-  // Modules on the dashboard first, in order; the rest after.
-  const rows = [...layout.map((p) => BY_ID[p.id]), ...MODULES.filter((m) => !on.has(m.id))]
+  const shown = new Set(layout.map((p) => p.id))
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={<Title order={3}>Customize dashboard</Title>}
-      size="lg"
-    >
-      <Stack gap={4}>
-        {rows.map((def) => {
-          const placed = layout.find((p) => p.id === def.id)
-          const Icon = def.icon
-          return (
-            <Group
-              key={def.id}
-              justify="space-between"
-              wrap="nowrap"
-              p="xs"
-              className={classes.row}
-            >
-              <Group gap="sm" wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
-                <Switch
-                  checked={Boolean(placed)}
-                  onChange={(e) =>
-                    setLayout(
-                      e.currentTarget.checked
-                        ? [...layout, { id: def.id, size: def.size }]
-                        : layout.filter((p) => p.id !== def.id),
-                    )
-                  }
-                  aria-label={`Show ${def.title}`}
-                />
-                <ThemeIcon
-                  variant="light"
-                  size={28}
-                  radius="md"
-                  color={placed ? 'bethesda' : 'gray'}
-                >
-                  <Icon size={16} />
-                </ThemeIcon>
-                <Box miw={0}>
-                  <Text size="sm" fw={600}>
+    <Popover position="bottom-end" shadow="md" width={260} withinPortal>
+      <Popover.Target>
+        <Button variant="default" size="xs" leftSection={<IconLayoutGrid size={14} />}>
+          Customize
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Text size="xs" c="dimmed" mb="xs">
+          Show or hide cards. Drag a card by its title to move it.
+        </Text>
+        <Stack gap={8}>
+          {MODULES.map((def) => {
+            const Icon = def.icon
+            return (
+              <Checkbox
+                key={def.id}
+                checked={shown.has(def.id)}
+                onChange={(e) =>
+                  setLayout(
+                    e.currentTarget.checked
+                      ? [...layout, { id: def.id, size: def.size }]
+                      : layout.filter((p) => p.id !== def.id),
+                  )
+                }
+                label={
+                  <Group gap={6} wrap="nowrap">
+                    <Icon size={14} />
                     {def.title}
-                  </Text>
-                  <Text size="xs" c="dimmed" truncate>
-                    {def.about}
-                  </Text>
-                </Box>
-              </Group>
-              {placed && (
-                <Group gap={4} wrap="nowrap">
-                  <SegmentedControl
-                    size="xs"
-                    value={placed.size}
-                    data={[
-                      { value: 's', label: 'S' },
-                      { value: 'm', label: 'M' },
-                      { value: 'l', label: 'L' },
-                    ]}
-                    onChange={(size) =>
-                      setLayout(
-                        layout.map((p) => (p.id === def.id ? { ...p, size: size as Size } : p)),
-                      )
-                    }
-                    aria-label={`${def.title} size`}
-                  />
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label={`Move ${def.title} up`}
-                    onClick={() => move(def.id, -1)}
-                  >
-                    <IconArrowUp size={16} />
-                  </ActionIcon>
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label={`Move ${def.title} down`}
-                    onClick={() => move(def.id, 1)}
-                  >
-                    <IconArrowDown size={16} />
-                  </ActionIcon>
-                </Group>
-              )}
-            </Group>
-          )
-        })}
-      </Stack>
-      <Group justify="space-between" mt="md">
-        <Button variant="subtle" color="gray" onClick={() => setLayout(DEFAULT)}>
+                  </Group>
+                }
+              />
+            )
+          })}
+        </Stack>
+        <Button variant="subtle" color="gray" size="xs" mt="sm" onClick={() => setLayout(DEFAULT)}>
           Reset to default
         </Button>
-        <Button onClick={onClose}>Done</Button>
-      </Group>
-    </Modal>
+      </Popover.Dropdown>
+    </Popover>
   )
 }
 
 export function Dashboard() {
   const { data, isPending, isError, refetch } = useDashboard()
   const [saved, setLayout] = useLocalStorage<Placed[]>({
-    key: 'bethesda.dashboard',
+    key: 'bethesda.dashboard.v2',
     defaultValue: DEFAULT,
   })
   const layout = saved.filter((p) => BY_ID[p.id] && p.size in SPAN) // ignore anything stale
-  const [customizing, customize] = useDisclosure()
+  const wide = useMediaQuery('(min-width: 62em)', true)
+  const span = (size: Size) => (wide ? SPAN[size] : 12)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return
+    const from = layout.findIndex((p) => p.id === active.id)
+    const to = layout.findIndex((p) => p.id === over.id)
+    setLayout(arrayMove(layout, from, to))
+  }
 
   return (
-    <Stack gap="lg">
-      <Group justify="space-between" align="flex-end">
-        <div>
+    <Stack gap="md">
+      <Group justify="space-between" align="center">
+        <Group gap="sm" align="baseline">
           <Title order={2}>Dashboard</Title>
-          <Text c="dimmed" size="sm" mih={20}>
-            {data &&
-              new Date(data.generated_at).toLocaleDateString(undefined, {
+          {data && (
+            <Text c="dimmed" size="sm">
+              {new Date(data.generated_at).toLocaleDateString(undefined, {
                 weekday: 'long',
                 month: 'long',
                 day: 'numeric',
               })}
-          </Text>
-        </div>
-        <Button
-          variant="default"
-          leftSection={<IconLayoutGrid size={16} />}
-          onClick={customize.open}
-        >
-          Customize
-        </Button>
+            </Text>
+          )}
+        </Group>
+        <Customize layout={layout} setLayout={setLayout} />
       </Group>
 
       {isError ? (
@@ -563,45 +569,47 @@ export function Dashboard() {
           </Group>
         </Alert>
       ) : isPending ? (
-        <Grid>
+        <div className={classes.grid}>
           {layout.map((p) => (
-            <Grid.Col key={p.id} span={SPAN[p.size]}>
-              <Skeleton h={220} radius="md" />
-            </Grid.Col>
+            <Skeleton
+              key={p.id}
+              h={200}
+              radius="md"
+              style={{ gridColumn: `span ${span(p.size)}` }}
+            />
           ))}
-        </Grid>
+        </div>
       ) : layout.length ? (
-        <Grid gap="lg">
-          {layout.map((p) => (
-            <Grid.Col key={p.id} span={SPAN[p.size]}>
-              <ModuleCard
-                def={BY_ID[p.id]}
-                size={p.size}
-                data={data}
-                onSize={(size) =>
-                  setLayout(layout.map((q) => (q.id === p.id ? { ...q, size } : q)))
-                }
-                onRemove={() => setLayout(layout.filter((q) => q.id !== p.id))}
-              />
-            </Grid.Col>
-          ))}
-        </Grid>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+          <SortableContext items={layout.map((p) => p.id)} strategy={rectSortingStrategy}>
+            <div className={classes.grid}>
+              {layout.map((p) => (
+                <ModuleCard
+                  key={p.id}
+                  def={BY_ID[p.id]}
+                  size={p.size}
+                  span={span(p.size)}
+                  resizable={wide}
+                  data={data}
+                  onSize={() =>
+                    setLayout(layout.map((q) => (q.id === p.id ? { ...q, size: NEXT[q.size] } : q)))
+                  }
+                  onHide={() => setLayout(layout.filter((q) => q.id !== p.id))}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       ) : (
         <Card withBorder radius="md" p="xl">
           <Stack align="center" gap="xs">
-            <Text fw={600}>Your dashboard is empty</Text>
-            <Button leftSection={<IconLayoutGrid size={16} />} onClick={customize.open}>
-              Add modules
+            <Text fw={600}>Every card is hidden</Text>
+            <Button variant="default" onClick={() => setLayout(DEFAULT)}>
+              Show the default cards
             </Button>
           </Stack>
         </Card>
       )}
-      <Customize
-        layout={layout}
-        setLayout={setLayout}
-        opened={customizing}
-        onClose={customize.close}
-      />
     </Stack>
   )
 }
