@@ -38,7 +38,7 @@ import { ChartFooter, ChartTitle, ClinicalStrip, PatientFields } from '../compon
 import { NotesPanel } from '../components/NotesPanel'
 import { Shortcut } from '../components/Shortcut'
 import { SummaryPanel } from '../components/SummaryPanel'
-import { HelpContext } from '../help'
+import { HelpContext, helpClosed } from '../help'
 import { formatInstantDate } from '../format'
 import { notifySaved, usePatientForm } from '../patientForm'
 
@@ -224,10 +224,11 @@ export function PatientDetail() {
   const covered = help.opened || zoomed // Esc belongs to the window on top
   const { data, isPending, error } = usePatient(Number(id))
   const { form, save, submit, saveError, start } = usePatientForm(Number(id))
-  const close = () =>
-    state?.fromList
-      ? navigate(-1)
-      : navigate({ pathname: '/patients', search: params.toString() }, { replace: true })
+  const close = () => {
+    if (covered || performance.now() - helpClosed.at < 300) return // that Escape was Help's
+    if (state?.fromList) navigate(-1)
+    else navigate({ pathname: '/patients', search: params.toString() }, { replace: true })
+  }
   const edit = editing ? form : undefined
   const values = editing ? form.values : data
 

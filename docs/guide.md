@@ -8,11 +8,11 @@ Start the app with the [README quick start](../README.md#quick-start). The walkt
 
 ### 1. The dashboard is yours to arrange
 
-The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across unarchived charts, **Overdue for a visit** (active patients last seen 12 or more months ago) and **New patients** (active patients with no visit yet).
+The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across unarchived charts, **Overdue for a visit** (active patients last seen 12 or more months ago) and **New patients** (active patients with no visit yet). Each has **View all**, which opens exactly those patients in the list.
 
 Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, **patients by town**, and **patients by status**. Click a condition, allergy or town row, or a status, to open those patients. The age bars are informational.
 
-Arrange it right on the page: drag a card by its title to move it, click **S**, **M** or **L** on it to make it small, medium or large (cards line up at the same height; a large card has its row to itself and shows more), and click **×** to hide it. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
+On a desktop, arrange it right on the page: drag a card by its title to move it, click **S**, **M** or **L** to make it small, medium or large (Clinic briefing comes in M or L), and click **×** to hide it. Small and medium cards line up at the same height; a large card has its row to itself and shows more. Below about 1400 px wide, small cards sit two to a row so titles stay readable. On a phone, cards stack in one column and can be hidden but not moved or resized. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
 
 ### 2. Find patients by chart fields and notes
 
@@ -116,7 +116,7 @@ flowchart LR
 | **Stretch:** Alembic migrations | `api/migrations/` |
 | **Stretch:** status visualized in a chart | Dashboard → Patients by status (and other profile charts) |
 | **Stretch:** advanced search | Every displayed field plus note text, with the reason shown |
-| **Stretch:** API tests | 60 pytest tests against a real Postgres |
+| **Stretch:** API tests | 61 pytest tests against a real Postgres |
 | **Stretch:** code splitting, lazy loading | Patient pictures load on demand |
 
 ## Design tradeoffs
@@ -143,7 +143,7 @@ Open [Swagger](http://localhost:8080/api/docs) or [ReDoc](http://localhost:8080/
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/health` | `{"status": "ok"}` |
-| GET | `/patients` | `q` (search), `status`, `archived=true` (only archived), `sort` (`name` · `dob` · `last_visit` · `status`), `order` (`asc` · `desc`), `page`, `page_size` (≤ 100) |
+| GET | `/patients` | `q` (search), `status`, `archived=true` (only archived), `visit` (`overdue` · `new`), `sort` (`name` · `dob` · `last_visit` · `status`), `order` (`asc` · `desc`), `page`, `page_size` (≤ 100) |
 | GET | `/patients/{id}` | 404 if missing |
 | POST | `/patients` | 201 · 422 with per-field errors |
 | PUT | `/patients/{id}` | full replace · 404 · 422 |

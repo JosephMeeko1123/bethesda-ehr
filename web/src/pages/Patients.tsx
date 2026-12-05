@@ -1,6 +1,7 @@
 import {
   Alert,
   Badge,
+  CloseButton,
   Box,
   Button,
   Card,
@@ -78,6 +79,8 @@ function useListParams() {
     order: (params.get('order') as Order) || (params.get('sort') ? 'asc' : savedSort().order),
     page: parsePage(params.get('page')),
     archived: params.get('archived') === 'true',
+    visit: (['overdue', 'new'].includes(params.get('visit') ?? '') ? params.get('visit') : '') as
+      '' | 'overdue' | 'new',
   }
   const update = (changes: Partial<Record<keyof PatientQuery, string | number | boolean>>) =>
     setParams(
@@ -156,7 +159,7 @@ function ResultsLine({
   const last = first + data.items.length - 1
   const what = query.archived
     ? 'archived patients'
-    : query.q || query.status
+    : query.q || query.status || query.visit
       ? 'matching patients'
       : 'patients'
   return (
@@ -341,6 +344,22 @@ export function Patients() {
               <ResultsLine data={data} query={query} updating={isPlaceholderData} />
             )}
           </Text>
+          {query.visit && (
+            <Badge
+              mt={6}
+              variant="light"
+              tt="none"
+              rightSection={
+                <CloseButton
+                  size="xs"
+                  aria-label="Clear visit filter"
+                  onClick={() => update({ visit: '' })}
+                />
+              }
+            >
+              {query.visit === 'overdue' ? 'Overdue for a visit' : 'New patients (no visit yet)'}
+            </Badge>
+          )}
         </div>
         <SegmentedControl
           value={filter}

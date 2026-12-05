@@ -110,6 +110,7 @@ export interface PatientQuery {
   order: Order | ''
   page: number
   archived: boolean
+  visit: '' | 'overdue' | 'new'
 }
 
 export const PAGE_SIZE = 20

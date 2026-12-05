@@ -56,7 +56,7 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useBriefing, useDashboard, type DashboardData, type PatientBrief } from '../api'
 import { PatientAvatar } from '../components/PatientAvatar'
-import { BarList } from '../dashboard/charts'
+import { BarList, Columns, SplitBar } from '../dashboard/charts'
 import { formatDate, formatInstantDate } from '../format'
 import classes from './Dashboard.module.css'
 
@@ -65,6 +65,8 @@ type Placed = { id: string; size: Size }
 
 // Twelve columns: three small cards, a small and a medium, or one large card fill a row.
 const SPAN: Record<Size, number> = { s: 4, m: 8, l: 12 }
+// Below this width three small cards per row would squeeze their titles, so a row holds two.
+const SPAN_NARROW: Record<Size, number> = { s: 6, m: 12, l: 12 }
 // Every card is the same height, so cards line up in any arrangement; lists show this many rows.
 const ROWS = 4
 const ROWS_LARGE = 8 // a large card has its row to itself and grows to fit
@@ -85,6 +87,8 @@ interface ModuleDef {
   title: string
   icon: typeof IconNotes
   size: Size
+  /** Sizes this card looks right at (all three if omitted). */
+  sizes?: Size[]
   hidden?: boolean
   action?: { label: string; to: string }
   render: (data: DashboardData, rows: number) => ReactNode
@@ -190,6 +194,7 @@ const MODULES: ModuleDef[] = [
     title: 'Clinic briefing',
     icon: IconSparkles,
     size: 'l',
+    sizes: ['m', 'l'], // a paragraph needs the width
     render: () => <ClinicBriefing />,
   },
   {
@@ -217,7 +222,10 @@ const MODULES: ModuleDef[] = [
     title: 'Overdue for a visit',
     icon: IconCalendarDue,
     size: 's',
-    action: { label: 'View all', to: '/patients?status=active&sort=last_visit&order=asc' },
+    action: {
+      label: 'View all',
+      to: '/patients?status=active&visit=overdue&sort=last_visit&order=asc',
+    },
     render: (data, rows) =>
       data.due.length ? (
         <Stack gap={0}>
@@ -238,6 +246,7 @@ const MODULES: ModuleDef[] = [
     title: 'New patients',
     icon: IconUserPlus,
     size: 's',
+    action: { label: 'View all', to: '/patients?status=active&visit=new' },
     render: (data, rows) =>
       data.new.length ? (
         <Stack gap={0}>
@@ -272,12 +281,7 @@ const MODULES: ModuleDef[] = [
     title: 'Patients by age',
     icon: IconUsersGroup,
     size: 's',
-    render: (data) => (
-      <BarList
-        items={data.profile.ages.map((t) => ({ ...t, label: `${t.label} yrs` }))}
-        color="teal.6"
-      />
-    ),
+    render: (data) => <Columns items={data.profile.ages} color="teal.6" />,
   },
   {
     id: 'towns',
@@ -298,9 +302,9 @@ const MODULES: ModuleDef[] = [
     icon: IconChartBar,
     size: 's',
     render: (data) => (
-      <BarList
+      <SplitBar
         items={SEGMENTS.map((seg) => ({ label: seg.label, count: data.counts[seg.key] }))}
-        color={(t) => SEGMENTS.find((seg) => seg.label === t.label)!.color}
+        colors={SEGMENTS.map((seg) => seg.color)}
         linkTo={(t) => SEGMENTS.find((seg) => seg.label === t.label)!.to}
       />
     ),
@@ -319,7 +323,9 @@ const MODULES: ModuleDef[] = [
     icon: IconGenderBigender,
     size: 's',
     hidden: true,
-    render: (data) => <BarList items={data.profile.sexes} color="grape.5" />,
+    render: (data) => (
+      <SplitBar items={data.profile.sexes} colors={['grape.5', 'bethesda.5', 'gray.4']} />
+    ),
   },
 ]
 const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]))
@@ -372,18 +378,21 @@ function ModuleCard({
         <Group
           gap={8}
           wrap="nowrap"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          className={classes.handle}
-          aria-label={`Move ${def.title}`}
+          // Arranging is a desktop feature; on a phone the title just scrolls with the page.
+          {...(resizable && {
+            ref: setActivatorNodeRef,
+            ...attributes,
+            ...listeners,
+            className: classes.handle,
+            'aria-label': `Move ${def.title}`,
+          })}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <IconGripVertical size={16} className={classes.grip} aria-hidden />
+          {resizable && <IconGripVertical size={16} className={classes.grip} aria-hidden />}
           <ThemeIcon variant="light" size={26} radius="md">
             <Icon size={16} />
           </ThemeIcon>
-          <Text component="h3" fw={700} m={0} truncate>
+          <Text component="h3" fw={700} m={0} lh={1.25} lineClamp={2}>
             {def.title}
           </Text>
         </Group>
@@ -392,7 +401,7 @@ function ModuleCard({
             size="xs"
             value={size}
             onChange={(value) => onSize(value as Size)}
-            data={(['s', 'm', 'l'] as Size[]).map((value) => ({
+            data={(def.sizes ?? (['s', 'm', 'l'] as Size[])).map((value) => ({
               value,
               label: (
                 <Tooltip label={SIZE_NAMES[value]} openDelay={400}>
@@ -488,9 +497,15 @@ export function Dashboard() {
     key: 'bethesda.dashboard.v2',
     defaultValue: DEFAULT,
   })
-  const layout = saved.filter((p) => BY_ID[p.id] && p.size in SPAN) // ignore anything stale
-  const wide = useMediaQuery('(min-width: 62em)', true)
-  const span = (size: Size) => (wide ? SPAN[size] : 12)
+  // Ignore anything stale, and snap a size a card doesn't support to its default.
+  const layout = saved
+    .filter((p) => BY_ID[p.id] && p.size in SPAN)
+    .map((p) =>
+      BY_ID[p.id].sizes?.includes(p.size) === false ? { ...p, size: BY_ID[p.id].size } : p,
+    )
+  const wide = useMediaQuery('(min-width: 62em)', true) // phones and small tablets: one column
+  const roomy = useMediaQuery('(min-width: 87.5em)', true)
+  const span = (size: Size) => (!wide ? 12 : roomy ? SPAN[size] : SPAN_NARROW[size])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),

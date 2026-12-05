@@ -45,11 +45,9 @@
   border-radius: var(--mantine-radius-sm);
 }
 
-/* On a desktop the title is a drag handle; on a phone it stays scrollable (cards stack anyway). */
-@media (min-width: 62em) {
-  .handle {
-    touch-action: none;
-  }
+/* Only desktops get a handle (see Dashboard.tsx), so it can own its touch gestures. */
+.handle {
+  touch-action: none;
 }
 
 .handle:active {

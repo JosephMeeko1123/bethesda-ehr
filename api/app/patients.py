@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app import clinic
 from app.db import get_db
 from app.models import Patient, Status
 from app.schemas import NoteOut, Page, PatientIn, PatientOut, PatientRow
@@ -26,6 +27,11 @@ class Sort(StrEnum):
     DOB = "dob"
     LAST_VISIT = "last_visit"
     STATUS = "status"
+
+
+class Visit(StrEnum):
+    OVERDUE = "overdue"  # seen before, but not within OVERDUE_AFTER
+    NEW = "new"  # never seen here
 
 
 class Order(StrEnum):
@@ -58,6 +64,7 @@ def list_patients(
     page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     archived: bool = False,
+    visit: Visit | None = None,
 ):
     query = select(Patient).where(
         Patient.archived_at.is_not(None) if archived else Patient.archived_at.is_(None)
@@ -66,6 +73,10 @@ def list_patients(
         query = query.where(search_filter(term))
     if status_:
         query = query.where(Patient.status == status_)
+    if visit == Visit.OVERDUE:
+        query = query.where(Patient.last_visit <= clinic.today() - clinic.OVERDUE_AFTER)
+    elif visit == Visit.NEW:
+        query = query.where(Patient.last_visit.is_(None))
 
     # Missing values (a patient never seen) go last either way, after the real dates.
     direction = "desc" if order == Order.DESC else "asc"

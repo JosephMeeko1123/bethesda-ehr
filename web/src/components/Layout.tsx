@@ -19,7 +19,7 @@ import {
   IconPlus,
   IconUsers,
 } from '@tabler/icons-react'
-import { HelpContext } from '../help'
+import { HelpContext, helpClosed } from '../help'
 import { Link, NavLink as RouterLink, Outlet, useLocation } from 'react-router'
 import { HelpModal } from './HelpModal'
 import { SearchBox } from './SearchBox'
@@ -161,7 +161,13 @@ export function Layout() {
             © 2026 Joseph Meeko · Bethesda EHR demo · All patient data is fictional
           </Text>
         </Stack>
-        <HelpModal opened={helpOpened} onClose={help.close} />
+        <HelpModal
+          opened={helpOpened}
+          onClose={() => {
+            helpClosed.at = performance.now()
+            help.close()
+          }}
+        />
       </AppShell.Main>
     </AppShell>
   )

@@ -141,3 +141,12 @@ def test_empty_practice_briefing_ranks_no_age():
     d = SimpleNamespace(profile=empty, counts={"active": 0}, due_count=0, new_count=0)
     text = briefing_template(d)
     assert "no current patients" in text and "aged" not in text
+
+
+def test_view_all_lists_match_the_overdue_and_new_cards(client):
+    body = client.get("/dashboard").json()
+    for visit, count, card in [("overdue", "due_count", "due"), ("new", "new_count", "new")]:
+        params = {"status": "active", "visit": visit, "page_size": 100}
+        listed = client.get("/patients", params=params).json()
+        assert listed["total"] == body[count], visit
+        assert {p["id"] for p in body[card]} <= {p["id"] for p in listed["items"]}, visit

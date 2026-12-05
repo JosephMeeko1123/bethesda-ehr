@@ -24,7 +24,6 @@ from app.models import BloodType, Note, Patient, Sex, Status
 from app.schemas import NoteOut
 
 LIST_SIZE = 8  # enough rows for the largest card; smaller cards show fewer
-DUE_AFTER = timedelta(days=365)
 TOP = 6
 # The briefing names a condition or allergy only if it is an approved clinical term (see
 # app/vocabulary.py) and a town only if it is on the map; each must be shared by at least this many
@@ -133,7 +132,7 @@ def dashboard(db: DB):
     due_filter = (
         current,
         Patient.status == Status.ACTIVE,
-        Patient.last_visit <= clinic.today() - DUE_AFTER,
+        Patient.last_visit <= clinic.today() - clinic.OVERDUE_AFTER,
     )
     due = db.scalars(
         select(Patient)

@@ -20,7 +20,7 @@ Once the services start, open [Bethesda EHR](http://localhost:8080). The first r
 
 ## Quick demo
 
-1. **Start on the dashboard.** See the clinic briefing, latest notes, overdue and new patients, and a few charts. Drag a card by its title to move it, click **S**, **M** or **L** on it to resize it, and use **Customize** to show or hide cards.
+1. **Start on the dashboard.** See the clinic briefing, latest notes, overdue and new patients, and a few charts. On a desktop, drag a card by its title to move it and click **S**, **M** or **L** to resize it. **Customize** shows or hides cards. On a phone, cards stack in one column.
 2. **Find a patient.** Press `/` and search for `asthma inhaler`. The result shows the highlighted note text that matched.
 3. **Follow the chart.** Open a result, review its allergies and conditions, add a fictional note in **Notes**, then click **Summary**. The narrative covers **Snapshot**, **Recent course**, and **Follow-up**.
 4. **Try validation.** Open **New patient**, enter `R2D2` as the first name, and click **Add patient**. The form shows the error beside the field.
@@ -44,7 +44,7 @@ From the repository root, with Docker running:
 docker compose run --rm api pytest
 ```
 
-The **60 tests** run against a separate PostgreSQL test database. They cover patient and note operations, validation, search, dashboard counts, and summary masking and fallback. AI tests use a fake Claude client.
+The **61 tests** run against a separate PostgreSQL test database. They cover patient and note operations, validation, search, dashboard counts, and summary masking and fallback. AI tests use a fake Claude client.
 
 ## How it was built
 

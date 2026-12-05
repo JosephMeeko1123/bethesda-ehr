@@ -35,3 +35,58 @@
   font-variant-numeric: tabular-nums;
   min-width: 2ch;
 }
+
+.columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 170px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.columnBar {
+  border-radius: 4px 4px 0 0;
+  transition: height 300ms ease;
+}
+
+.columnLabel {
+  white-space: nowrap;
+}
+
+.split {
+  display: flex;
+  height: 14px;
+  gap: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.segment {
+  min-width: 4px;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: var(--mantine-spacing-xs);
+  row-gap: 2px;
+}
+
+.legendRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 3px 4px;
+  margin: 0 -4px;
+  border-radius: var(--mantine-radius-sm);
+}
