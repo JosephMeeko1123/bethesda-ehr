@@ -16,6 +16,17 @@ docker compose up --build
 
 Once the services start, open [Bethesda EHR](http://localhost:8080). The first run seeds **120 fictional patients**. The app uses template summaries by default and needs no API key or `.env` file. Patient and note changes persist across normal restarts.
 
+### Optional: Claude-written summaries
+
+Everything works without a key: summaries then come from a built-in template. To have Claude write them, add your Anthropic API key and restart the API:
+
+```bash
+cp .env.example .env        # then set ANTHROPIC_API_KEY=... in .env
+docker compose up -d api
+```
+
+Git ignores `.env`. The API uses the key to authenticate requests to Anthropic.
+
 [Swagger API docs](http://localhost:8080/api/docs) · [Health check](http://localhost:8080/api/health) · [Reset sample data](docs/guide.md#reset-sample-data)
 
 ## Quick demo
