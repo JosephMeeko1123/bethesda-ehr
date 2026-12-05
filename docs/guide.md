@@ -10,9 +10,9 @@ Start the app with the [README quick start](../README.md#quick-start). The walkt
 
 The home page (`/`) opens on a **Clinic briefing**, the **Latest notes** across unarchived charts, **Overdue for a visit** (active patients last seen 12 or more months ago) and **New patients** (active patients with no visit yet). Each has **View all**, which opens exactly those patients in the list.
 
-Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, **patients by town**, and **patients by status**. Click a condition, allergy or town row, or a status, to open those patients. The age bars are informational.
+Scroll down for the charts: most common **conditions** and **allergies**, **patients by age**, **where patients live** (a map), and **patients by status**. Click a condition, allergy, town or status to open those patients. Each size shows the data differently: a small card lists the numbers, a medium card draws the chart (bars, age columns or the map), and a large map or status card gets more room. Cards only offer the sizes that add something.
 
-On a desktop, arrange it right on the page: drag a card by its title to move it, click **S**, **M** or **L** to make it small, medium or large (Clinic briefing comes in M or L), and click **×** to hide it. Small and medium cards line up at the same height; a large card has its row to itself and shows more. Below about 1400 px wide, small cards sit two to a row so titles stay readable. On a phone, cards stack in one column and can be hidden but not moved or resized. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
+On a desktop, arrange it right on the page: drag a card by its title to move it, click **S**, **M** or **L** to change its size (only the sizes that suit the card are offered), and click **×** to hide it. Small and medium cards line up at the same height; a large card has its row to itself and shows more. Below about 1400 px wide, small cards sit two to a row so titles stay readable. On a phone, cards stack in one column and can be hidden but not moved or resized. **Customize** (top right) shows or hides cards and resets the layout. Your layout stays in this browser.
 
 ### 2. Find patients by chart fields and notes
 
@@ -134,6 +134,7 @@ flowchart LR
 | **The clinic's calendar day is "today"** | Containers run in UTC; an 11 PM visit in Oregon is still that day in Oregon. `CLINIC_TZ` sets it. | One more setting, with a default. |
 | **The seed is a migration** | Alembic's version table makes it run exactly once, so deleting every patient doesn't re-seed them on restart. | Changing the seed means a new migration. |
 | **Generated patient pictures** | Faces make a list scannable, but real photos next to fictional records would mislead. These are CC0 illustrations drawn in the browser from the patient's id. | Decorative only. |
+| **A real map for towns** | Leaflet with OpenStreetMap tiles, loaded only when the map card is shown. Town coordinates are built in, so no geocoding service sees addresses; the tile server sees only the map area. | Needs internet for the map background; offline, the circles still show on a blank map. |
 | **Dashboard layout in `localStorage`** | Each person arranges their own view with no accounts or server state needed. | It doesn't follow you to another browser; with user accounts it would move to the server. |
 
 ## API
@@ -242,7 +243,7 @@ web/
     theme.ts       brand palette
     patientForm.tsx  form state and client-side validation
     components/    Layout, Chart, NotesPanel, SummaryPanel, SearchBox, HelpModal, PatientAvatar
-    dashboard/     dependency-free charts (bar lists, split bar)
+    dashboard/     charts (count lists, bars, columns, split bar) and the town map (Leaflet, loaded on demand)
     pages/         Dashboard, Patients, PatientDetail, NewPatient, NotFound
   nginx.conf       serves the build, proxies /api
 docker-compose.yml

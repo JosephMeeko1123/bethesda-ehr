@@ -10,6 +10,55 @@ import classes from './charts.module.css'
 
 const fill = (color: string) => `var(--mantine-color-${color.replace('.', '-')})`
 
+/** The plainest view: each label with its number, largest first. */
+export function CountList({
+  items,
+  linkTo,
+  empty = 'Nothing recorded yet.',
+}: {
+  items: Tally[]
+  linkTo?: (item: Tally) => string
+  empty?: string
+}) {
+  if (!items.some((i) => i.count))
+    return (
+      <Text c="dimmed" size="sm">
+        {empty}
+      </Text>
+    )
+  return (
+    <div className={classes.counts}>
+      {items.map((item) => {
+        const cells = (
+          <>
+            <Text size="sm" truncate title={item.label}>
+              {item.label}
+            </Text>
+            <Text size="sm" fw={700} className={classes.number}>
+              {item.count}
+            </Text>
+          </>
+        )
+        return linkTo ? (
+          <UnstyledButton
+            key={item.label}
+            component={Link}
+            to={linkTo(item)}
+            className={`${classes.countRow} ${classes.link}`}
+            aria-label={`${item.label}: ${item.count} patients. Show them`}
+          >
+            {cells}
+          </UnstyledButton>
+        ) : (
+          <div key={item.label} className={classes.countRow}>
+            {cells}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function BarList({
   items,
   color,
@@ -100,10 +149,13 @@ export function SplitBar({
   items,
   colors,
   linkTo,
+  columns = 1,
 }: {
   items: Tally[]
   colors: string[]
   linkTo?: (item: Tally) => string
+  /** Legend columns: one per row on a small card, side by side on a large one. */
+  columns?: number
 }) {
   const total = items.reduce((sum, i) => sum + i.count, 0)
   return (
@@ -120,7 +172,10 @@ export function SplitBar({
           ) : null,
         )}
       </div>
-      <div className={classes.legend}>
+      <div
+        className={classes.legend}
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
         {items.map((item, i) => {
           const share = total ? Math.round((item.count / total) * 100) : 0
           const cells = (

@@ -76,17 +76,38 @@
 
 .legend {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  column-gap: var(--mantine-spacing-xs);
+  column-gap: var(--mantine-spacing-md);
   row-gap: 2px;
 }
 
 .legendRow {
-  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: subgrid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: var(--mantine-spacing-xs);
   align-items: center;
   padding: 3px 4px;
   margin: 0 -4px;
   border-radius: var(--mantine-radius-sm);
+}
+
+.counts {
+  display: grid;
+  row-gap: 2px;
+}
+
+.countRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--mantine-spacing-sm);
+  align-items: center;
+  padding: 4px;
+  margin: 0 -4px;
+  border-bottom: 1px solid var(--mantine-color-gray-1);
+}
+
+/* Phones: two legend columns at most, whatever size the card was given on a desktop. */
+@media (max-width: 61.99em) {
+  .legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }

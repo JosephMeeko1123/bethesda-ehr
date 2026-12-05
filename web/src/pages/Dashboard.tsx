@@ -52,13 +52,21 @@ import {
   IconUsersGroup,
   IconX,
 } from '@tabler/icons-react'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useBriefing, useDashboard, type DashboardData, type PatientBrief } from '../api'
+import {
+  useBriefing,
+  useDashboard,
+  type DashboardData,
+  type PatientBrief,
+  type Tally,
+} from '../api'
 import { PatientAvatar } from '../components/PatientAvatar'
-import { BarList, Columns, SplitBar } from '../dashboard/charts'
+import { BarList, Columns, CountList, SplitBar } from '../dashboard/charts'
 import { formatDate, formatInstantDate } from '../format'
 import classes from './Dashboard.module.css'
+
+const TownMap = lazy(() => import('../dashboard/TownMap'))
 
 type Size = 's' | 'm' | 'l'
 type Placed = { id: string; size: Size }
@@ -82,6 +90,19 @@ const SEGMENTS = [
 
 const search = (label: string) => `/patients?q=${encodeURIComponent(label)}`
 
+// Part-of-whole legends: stacked on a small card, 2 × 2 on a medium one, side by side on a large one.
+const LEGEND_COLUMNS: Record<Size, number> = { s: 1, m: 2, l: 4 }
+
+/** A ranked category: the numbers on a small card, bars on a medium one. */
+function ranked(items: Tally[], size: Size, color: string, linked: boolean) {
+  const linkTo = linked ? (t: Tally) => search(t.label) : undefined
+  return size === 's' ? (
+    <CountList items={items} linkTo={linkTo} />
+  ) : (
+    <BarList items={items} color={color} linkTo={linkTo} />
+  )
+}
+
 interface ModuleDef {
   id: string
   title: string
@@ -91,7 +112,7 @@ interface ModuleDef {
   sizes?: Size[]
   hidden?: boolean
   action?: { label: string; to: string }
-  render: (data: DashboardData, rows: number) => ReactNode
+  render: (data: DashboardData, rows: number, size: Size) => ReactNode
 }
 
 function PatientLine({ patient, detail }: { patient: PatientBrief; detail?: ReactNode }) {
@@ -222,6 +243,7 @@ const MODULES: ModuleDef[] = [
     title: 'Overdue for a visit',
     icon: IconCalendarDue,
     size: 's',
+    sizes: ['s'], // a short list: larger adds nothing
     action: {
       label: 'View all',
       to: '/patients?status=active&visit=overdue&sort=last_visit&order=asc',
@@ -246,6 +268,7 @@ const MODULES: ModuleDef[] = [
     title: 'New patients',
     icon: IconUserPlus,
     size: 's',
+    sizes: ['s'], // a short list: larger adds nothing
     action: { label: 'View all', to: '/patients?status=active&visit=new' },
     render: (data, rows) =>
       data.new.length ? (
@@ -262,50 +285,58 @@ const MODULES: ModuleDef[] = [
     id: 'conditions',
     title: 'Common conditions',
     icon: IconStethoscope,
-    size: 's',
-    render: (data) => (
-      <BarList items={data.profile.conditions} color="bethesda.5" linkTo={(t) => search(t.label)} />
-    ),
+    size: 'm',
+    sizes: ['s', 'm'], // S: the numbers; M: ranked bars
+    render: (data, _, size) => ranked(data.profile.conditions, size, 'bethesda.5', true),
   },
   {
     id: 'allergies',
     title: 'Common allergies',
     icon: IconAlertTriangle,
     size: 's',
-    render: (data) => (
-      <BarList items={data.profile.allergies} color="heart.6" linkTo={(t) => search(t.label)} />
-    ),
+    sizes: ['s', 'm'],
+    render: (data, _, size) => ranked(data.profile.allergies, size, 'heart.6', true),
   },
   {
     id: 'ages',
     title: 'Patients by age',
     icon: IconUsersGroup,
-    size: 's',
-    render: (data) => <Columns items={data.profile.ages} color="teal.6" />,
+    size: 'm',
+    sizes: ['s', 'm'], // S: the numbers; M: columns in age order
+    render: (data, _, size) =>
+      size === 's' ? (
+        <CountList items={data.profile.ages.map((t) => ({ ...t, label: `${t.label} yrs` }))} />
+      ) : (
+        <Columns items={data.profile.ages} color="teal.6" />
+      ),
   },
   {
     id: 'towns',
-    title: 'Patients by town',
+    title: 'Where patients live',
     icon: IconMapPin,
-    size: 's',
-    render: (data) => (
-      <BarList
-        items={data.profile.places.slice(0, 6).map((p) => ({ label: p.city, count: p.count }))}
-        color="grape.5"
-        linkTo={(t) => search(t.label)}
-      />
-    ),
+    size: 'm',
+    render: (data, _, size) => {
+      const towns = data.profile.places.map((p) => ({ label: p.city, count: p.count }))
+      return size === 's' ? (
+        <CountList items={towns.slice(0, 6)} linkTo={(t) => search(t.label)} />
+      ) : (
+        <Suspense fallback={<Skeleton h={size === 'l' ? 420 : 200} />}>
+          <TownMap places={data.profile.places} height={size === 'l' ? 420 : 200} />
+        </Suspense>
+      )
+    },
   },
   {
     id: 'status',
     title: 'Patients by status',
     icon: IconChartBar,
     size: 's',
-    render: (data) => (
+    render: (data, _, size) => (
       <SplitBar
         items={SEGMENTS.map((seg) => ({ label: seg.label, count: data.counts[seg.key] }))}
         colors={SEGMENTS.map((seg) => seg.color)}
         linkTo={(t) => SEGMENTS.find((seg) => seg.label === t.label)!.to}
+        columns={LEGEND_COLUMNS[size]}
       />
     ),
   },
@@ -314,8 +345,9 @@ const MODULES: ModuleDef[] = [
     title: 'Blood types',
     icon: IconDroplet,
     size: 's',
+    sizes: ['s', 'm'],
     hidden: true,
-    render: (data) => <BarList items={data.profile.blood_types} color="heart.4" />,
+    render: (data, _, size) => ranked(data.profile.blood_types, size, 'heart.4', false),
   },
   {
     id: 'sex',
@@ -323,8 +355,12 @@ const MODULES: ModuleDef[] = [
     icon: IconGenderBigender,
     size: 's',
     hidden: true,
-    render: (data) => (
-      <SplitBar items={data.profile.sexes} colors={['grape.5', 'bethesda.5', 'gray.4']} />
+    render: (data, _, size) => (
+      <SplitBar
+        items={data.profile.sexes}
+        colors={['grape.5', 'bethesda.5', 'gray.4']}
+        columns={LEGEND_COLUMNS[size]}
+      />
     ),
   },
 ]
@@ -396,7 +432,7 @@ function ModuleCard({
             {def.title}
           </Text>
         </Group>
-        {resizable && (
+        {resizable && (def.sizes?.length ?? 3) > 1 && (
           <SegmentedControl
             size="xs"
             value={size}
@@ -424,7 +460,7 @@ function ModuleCard({
           </ActionIcon>
         </Tooltip>
       </Group>
-      <div className={classes.body}>{def.render(data, size === 'l' ? ROWS_LARGE : ROWS)}</div>
+      <div className={classes.body}>{def.render(data, size === 'l' ? ROWS_LARGE : ROWS, size)}</div>
       {def.action && (
         <Group justify="flex-end" mt="xs">
           <Button
